@@ -1,4 +1,4 @@
-import { SnippetRepository } from '../domain/snippet-repository.js';
+import { SnippetRepository, type SnippetUpdateResult } from '../domain/snippet-repository.js';
 import { Snippet, SnippetId, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../domain/snippet.js';
 
 export class InMemorySnippetRepository implements SnippetRepository {
@@ -16,16 +16,20 @@ export class InMemorySnippetRepository implements SnippetRepository {
     this.items.set(snippet.id, { ...snippet, tags: normalizeSnippetTags(snippet.tags) });
   }
 
-  async update(id: SnippetId, command: UpdateSnippetCommand): Promise<Snippet | null> {
+  async update(id: SnippetId, command: UpdateSnippetCommand, expectedUpdatedAt?: string): Promise<SnippetUpdateResult> {
     const snippet = this.items.get(id);
 
     if (!snippet) {
-      return null;
+      return { status: 'not-found' };
+    }
+
+    if (expectedUpdatedAt && snippet.updatedAt.toISOString() !== expectedUpdatedAt) {
+      return { status: 'conflict', snippet };
     }
 
     const updated = applySnippetUpdate(snippet, command);
     this.items.set(id, updated);
-    return updated;
+    return { status: 'updated', snippet: updated };
   }
 
   async delete(id: SnippetId): Promise<boolean> {

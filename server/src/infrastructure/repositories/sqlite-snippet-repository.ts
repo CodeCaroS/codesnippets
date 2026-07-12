@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { SnippetRepository } from '../../domain/snippet-repository.js';
+import { SnippetRepository, type SnippetUpdateResult } from '../../domain/snippet-repository.js';
 import { Snippet, SnippetId, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../../domain/snippet.js';
 import type { SQLiteDatabase } from '../database/database.js';
 
@@ -75,16 +75,42 @@ export class SQLiteSnippetRepository implements SnippetRepository {
     saveSnippet(snippet);
   }
 
-  async update(id: SnippetId, command: UpdateSnippetCommand): Promise<Snippet | null> {
-    const existing = await this.findById(id);
+  async update(id: SnippetId, command: UpdateSnippetCommand, expectedUpdatedAt?: string): Promise<SnippetUpdateResult> {
+    const updateSnippet = this.db.transaction((): SnippetUpdateResult => {
+      const row = this.db.prepare('SELECT * FROM snippets WHERE id = ?').get(id) as SnippetRow | undefined;
+      if (!row) return { status: 'not-found' };
 
-    if (!existing) {
-      return null;
-    }
+      const existing = this.mapRowToSnippet(row);
+      if (expectedUpdatedAt && existing.updatedAt.toISOString() !== expectedUpdatedAt) {
+        return { status: 'conflict', snippet: existing };
+      }
 
-    const updated = applySnippetUpdate(existing, command);
-    await this.save(updated);
-    return updated;
+      const updated = applySnippetUpdate(existing, command);
+      this.db.prepare(
+        `UPDATE snippets SET
+          title = ?, description = ?, source_url = ?, html = ?, css = ?, javascript = ?,
+          category = ?, favorite = ?, archived = ?, updated_at = ?
+        WHERE id = ? AND updated_at = ?`,
+      ).run(
+        updated.title,
+        updated.description,
+        updated.sourceUrl.trim(),
+        updated.html,
+        updated.css,
+        updated.javascript,
+        updated.category,
+        updated.favorite ? 1 : 0,
+        updated.archived ? 1 : 0,
+        updated.updatedAt.toISOString(),
+        id,
+        existing.updatedAt.toISOString(),
+      );
+      this.syncTags(id, updated.tags);
+      this.cleanupOrphanTags();
+      return { status: 'updated', snippet: updated };
+    });
+
+    return updateSnippet();
   }
 
   async delete(id: SnippetId): Promise<boolean> {
@@ -150,7 +176,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
     const direction = query.direction === 'asc' ? 'ASC' : 'DESC';
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
     const rows = this.db
-      .prepare(`SELECT DISTINCT s.* FROM snippets s ${whereClause} ORDER BY ${sortColumn} ${direction}`)
+      .prepare(`SELECT DISTINCT s.* FROM snippets s ${whereClause} ORDER BY ${sortColumn} ${direction}, s.id ASC`)
       .all(...params) as SnippetRow[];
 
     return rows.map((row) => this.mapRowToSnippet(row));

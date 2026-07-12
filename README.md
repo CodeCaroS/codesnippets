@@ -54,6 +54,7 @@ The server binds to loopback by default and accepts these environment variables:
 | `PORT` | `3001` | Backend HTTP port |
 | `DATABASE_PATH` | application default | SQLite database path |
 | `VITE_API_PORT` | `3001` | Backend port used by the Vite development proxy |
+| `CODESNIPPETS_API_TOKEN` | unset | Optional service bearer token; minimum 24 characters and server-side only |
 
 Example:
 
@@ -63,11 +64,16 @@ DATABASE_PATH=./data/codesnippets.sqlite PORT=3001 npm run dev --workspace=serve
 
 ## API
 
-The API is local-only by default: `http://127.0.0.1:3001/api`.
+The API is local-only by default: `http://127.0.0.1:3001/api`. Versioned routes are also available under `http://127.0.0.1:3001/api/v1`; legacy routes remain compatible.
+
+When `CODESNIPPETS_API_TOKEN` is configured, protected requests require `Authorization: Bearer <token>`. Health, capabilities, and docs remain public. Never place this token in browser JavaScript.
+
+List query parameters and search bodies support `page` and `pageSize` (default `50`, maximum `100`) with stable sorting and total counts. Create requests may send an `Idempotency-Key` (8–128 safe characters); replaying the same payload returns the original record, while reuse with another payload returns `409`. Responses include request/API-version and standard rate-limit headers; exhausted windows return typed `429 RATE_LIMITED` errors with `Retry-After`.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
 | `GET` | `/health` | Check server and database status |
+| `GET` | `/capabilities` | Discover API version, features, and limits |
 | `GET` | `/snippets` | List snippets with filters and sorting |
 | `GET` | `/snippets/:id` | Read one snippet |
 | `POST` | `/snippets` | Create a snippet |

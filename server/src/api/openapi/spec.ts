@@ -7,6 +7,7 @@ export const openApiSpec = {
   },
   paths: {
     '/api/health': { get: { summary: 'Get API health status' } },
+    '/api/capabilities': { get: { summary: 'Discover API version and supported capabilities' } },
     '/api/snippets': {
       get: { summary: 'List snippets' },
       post: { summary: 'Create a snippet' },

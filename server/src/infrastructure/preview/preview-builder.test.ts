@@ -39,5 +39,7 @@ describe('preview builder', () => {
     });
 
     expect(document).toContain('executionId: "6dce4941-5a76-45a8-a05d-0a0c7c9459c7"');
+    expect(document).toContain("['log', 'info', 'warn', 'error']");
+    expect(document).toContain("window.addEventListener('unhandledrejection'");
   });
 });

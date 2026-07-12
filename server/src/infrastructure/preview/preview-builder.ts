@@ -41,7 +41,7 @@ export class SandboxedPreviewDocumentBuilder implements PreviewDocumentBuilder {
           );
         };
 
-        ['log', 'warn', 'error'].forEach((level) => {
+        ['log', 'info', 'warn', 'error'].forEach((level) => {
           const original = console[level].bind(console);
           console[level] = (...args) => {
             postConsoleMessage(level, args);
@@ -51,6 +51,11 @@ export class SandboxedPreviewDocumentBuilder implements PreviewDocumentBuilder {
 
         window.addEventListener('error', (event) => {
           postConsoleMessage('error', [event.message]);
+        });
+
+        window.addEventListener('unhandledrejection', (event) => {
+          const reason = event.reason instanceof Error ? event.reason.message : event.reason;
+          postConsoleMessage('error', ['Unhandled promise rejection', reason]);
         });
 
     const userScript = ${scriptLiteral(javascript)};

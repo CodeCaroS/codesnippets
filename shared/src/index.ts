@@ -23,6 +23,7 @@ export interface CreateSnippetRequest {
   javascript?: string;
   tags?: string[];
   category?: string;
+  mutationContext?: MutationContext;
 }
 
 export interface UpdateSnippetRequest {
@@ -36,6 +37,17 @@ export interface UpdateSnippetRequest {
   category?: string;
   favorite?: boolean;
   archived?: boolean;
+  mutationContext?: MutationContext;
+}
+
+export interface MutationContext {
+  actorType: 'user' | 'agent' | 'system';
+  actorId: string;
+  actorName?: string;
+  sourceApplication?: 'codesnippets' | 'personal-os';
+  agentRunId?: string;
+  threadId?: string;
+  reason?: string;
 }
 
 export interface SnippetResponse {
@@ -50,11 +62,15 @@ export interface SearchSnippetsRequest {
   archived?: boolean;
   sort?: 'updatedAt' | 'createdAt' | 'title';
   direction?: 'asc' | 'desc';
+  page?: number;
+  pageSize?: number;
 }
 
 export interface SearchSnippetsResponse {
   data: Snippet[];
   total: number;
+  page: number;
+  pageSize: number;
 }
 
 export interface ApiErrorResponse {
@@ -62,6 +78,7 @@ export interface ApiErrorResponse {
     code: string;
     message: string;
     details?: Record<string, unknown>;
+    requestId?: string;
   };
 }
 
@@ -83,6 +100,30 @@ export interface HealthResponse {
   version: string;
   database: 'connected' | 'disconnected';
   timestamp: string;
+  apiVersion?: string;
+}
+
+export interface CodeSnippetsCapabilities {
+  apiVersion: string;
+  features: {
+    create: boolean;
+    update: boolean;
+    delete: boolean;
+    duplicate: boolean;
+    archive: boolean;
+    favorite: boolean;
+    search: boolean;
+    preview: boolean;
+    import: boolean;
+    export: boolean;
+    sharing: boolean;
+    revisions: boolean;
+    multiFile: boolean;
+    aiMetadata: boolean;
+  };
+  previewRuntimes: string[];
+  maxSnippetSize: number;
+  maxPreviewSize: number;
 }
 
 export interface Settings {
@@ -102,7 +143,7 @@ export interface Category {
   name: string;
 }
 
-export type PreviewConsoleLevel = 'log' | 'warn' | 'error';
+export type PreviewConsoleLevel = 'log' | 'info' | 'warn' | 'error';
 
 export interface PreviewConsoleMessage {
   source: 'codesnippets-preview';
@@ -123,7 +164,7 @@ export interface BuildPreviewResponse {
   document: string;
 }
 
-const previewConsoleLevels: readonly string[] = ['log', 'warn', 'error'];
+const previewConsoleLevels: readonly string[] = ['log', 'info', 'warn', 'error'];
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
@@ -146,6 +187,13 @@ const isStringArray = (value: unknown): value is string[] => Array.isArray(value
 const isIsoDateString = (value: unknown): value is string =>
   typeof value === 'string' && !Number.isNaN(Date.parse(value));
 
+export const isApiErrorResponse = (value: unknown): value is ApiErrorResponse =>
+  isRecord(value)
+  && isRecord(value.error)
+  && typeof value.error.code === 'string'
+  && typeof value.error.message === 'string'
+  && (value.error.requestId === undefined || typeof value.error.requestId === 'string');
+
 export const isSnippet = (value: unknown): value is Snippet => {
   if (!isRecord(value)) {
     return false;
@@ -165,6 +213,63 @@ export const isSnippet = (value: unknown): value is Snippet => {
     && isIsoDateString(value.createdAt)
     && isIsoDateString(value.updatedAt);
 };
+
+export const isSnippetResponse = (value: unknown): value is SnippetResponse =>
+  isRecord(value) && isSnippet(value.data);
+
+export const isPaginatedSnippetsResponse = (value: unknown): value is PaginatedResponse<Snippet> =>
+  isRecord(value)
+  && Array.isArray(value.data)
+  && value.data.every(isSnippet)
+  && typeof value.total === 'number'
+  && Number.isInteger(value.total)
+  && typeof value.page === 'number'
+  && Number.isInteger(value.page)
+  && typeof value.pageSize === 'number'
+  && Number.isInteger(value.pageSize);
+
+export const isSearchSnippetsResponse = (value: unknown): value is SearchSnippetsResponse =>
+  isRecord(value)
+  && Array.isArray(value.data)
+  && value.data.every(isSnippet)
+  && typeof value.total === 'number'
+  && Number.isInteger(value.total)
+  && typeof value.page === 'number'
+  && Number.isInteger(value.page)
+  && typeof value.pageSize === 'number'
+  && Number.isInteger(value.pageSize);
+
+export const isHealthResponse = (value: unknown): value is HealthResponse =>
+  isRecord(value)
+  && (value.status === 'ok' || value.status === 'degraded')
+  && typeof value.version === 'string'
+  && (value.database === 'connected' || value.database === 'disconnected')
+  && isIsoDateString(value.timestamp)
+  && (value.apiVersion === undefined || typeof value.apiVersion === 'string');
+
+export const isCodeSnippetsCapabilities = (value: unknown): value is CodeSnippetsCapabilities => {
+  if (!isRecord(value) || !isRecord(value.features)) return false;
+  const features = value.features;
+  const featureNames: Array<keyof CodeSnippetsCapabilities['features']> = [
+    'create', 'update', 'delete', 'duplicate', 'archive', 'favorite', 'search',
+    'preview', 'import', 'export', 'sharing', 'revisions', 'multiFile', 'aiMetadata',
+  ];
+  return typeof value.apiVersion === 'string'
+    && featureNames.every((name) => typeof features[name] === 'boolean')
+    && Array.isArray(value.previewRuntimes)
+    && value.previewRuntimes.every((runtime) => typeof runtime === 'string')
+    && typeof value.maxSnippetSize === 'number'
+    && typeof value.maxPreviewSize === 'number';
+};
+
+export const isNamedCollection = (value: unknown): value is { data: Array<{ id: string; name: string }>; total: number } =>
+  isRecord(value)
+  && Array.isArray(value.data)
+  && value.data.every((item) => isRecord(item) && typeof item.id === 'string' && typeof item.name === 'string')
+  && typeof value.total === 'number';
+
+export const isBuildPreviewResponse = (value: unknown): value is BuildPreviewResponse =>
+  isRecord(value) && typeof value.document === 'string';
 
 export const isImportExportData = (value: unknown): value is ImportExportData => {
   if (!isRecord(value)) {

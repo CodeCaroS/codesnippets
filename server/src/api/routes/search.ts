@@ -14,16 +14,21 @@ const schema = z.object({
   archived: z.boolean().optional(),
   sort: z.enum(['updatedAt', 'createdAt', 'title']).optional(),
   direction: z.enum(['asc', 'desc']).optional(),
+  page: z.number().int().positive().default(1),
+  pageSize: z.number().int().positive().max(100).default(50),
 }) satisfies z.ZodType<SearchSnippetsRequest>;
 
 export const createSearchRouter = (useCase: SearchSnippetsUseCase): Router => {
   const router = Router();
 
   router.post('/', validate(schema), asyncHandler(async (request, response) => {
-      const snippets = await useCase.execute(request.body as SearchSnippetsRequest);
+      const input = request.body as SearchSnippetsRequest & { page: number; pageSize: number };
+      const snippets = await useCase.execute(input);
       response.json({
-        data: snippets.map(toSnippetDto),
+        data: snippets.slice((input.page - 1) * input.pageSize, input.page * input.pageSize).map(toSnippetDto),
         total: snippets.length,
+        page: input.page,
+        pageSize: input.pageSize,
       } satisfies SearchSnippetsResponse);
   }));
 

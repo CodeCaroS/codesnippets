@@ -27,13 +27,21 @@ import { checkDatabaseConnection, createDatabase } from '../infrastructure/datab
 import { SQLiteSnippetRepository } from '../infrastructure/repositories/sqlite-snippet-repository.js';
 import { SQLiteTagRepository } from '../infrastructure/repositories/sqlite-tag-repository.js';
 import { SandboxedPreviewDocumentBuilder } from '../infrastructure/preview/preview-builder.js';
+import { createCapabilitiesRouter } from './routes/capabilities.js';
+import { createTokenAuthentication } from './middleware/authentication.js';
+import { requestContext } from './middleware/request-context.js';
+import { createRateLimiter } from './middleware/rate-limit.js';
 
 export const createApp = ({
   databasePath,
   version = '0.1.0',
+  apiToken,
+  rateLimit,
 }: {
   databasePath?: string;
   version?: string;
+  apiToken?: string;
+  rateLimit?: { max?: number; windowMs?: number };
 } = {}) => {
   const db = createDatabase(databasePath);
   const snippetRepository = new SQLiteSnippetRepository(db);
@@ -62,24 +70,38 @@ export const createApp = ({
   app.use(helmet({ crossOriginResourcePolicy: false }));
   app.use(morgan('dev'));
   app.use(express.json({ limit: '1mb' }));
+  app.use(requestContext);
+  app.use(createRateLimiter(rateLimit));
 
-  app.use('/api/health', createHealthRouter({ version, isDatabaseConnected: () => checkDatabaseConnection(db) }));
-  app.use('/api/snippets', createSnippetsRouter({
-    createSnippet,
-    updateSnippet,
-    deleteSnippet,
-    duplicateSnippet,
-    archiveSnippet,
-    favoriteSnippet,
-    getSnippet,
-    listSnippets,
-  }));
-  app.use('/api/search', createSearchRouter(searchSnippets));
-  app.use('/api/tags', createTagsRouter(tagRepository));
-  app.use('/api/categories', createCategoriesRouter(() => snippetRepository.listCategories()));
-  app.use('/api', createImportExportRouter(importSnippets, exportSnippets));
-  app.use('/api/run', createRunnerRouter(buildPreview));
-  app.use('/api/docs', createDocsRouter());
+  const idempotencyStore = new Map();
+
+  const createApiRouter = () => {
+    const router = express.Router();
+    router.use('/health', createHealthRouter({ version, isDatabaseConnected: () => checkDatabaseConnection(db) }));
+    router.use('/capabilities', createCapabilitiesRouter());
+    router.use('/docs', createDocsRouter());
+    router.use(createTokenAuthentication(apiToken));
+    router.use('/snippets', createSnippetsRouter({
+      createSnippet,
+      updateSnippet,
+      deleteSnippet,
+      duplicateSnippet,
+      archiveSnippet,
+      favoriteSnippet,
+      getSnippet,
+      listSnippets,
+      idempotencyStore,
+    }));
+    router.use('/search', createSearchRouter(searchSnippets));
+    router.use('/tags', createTagsRouter(tagRepository));
+    router.use('/categories', createCategoriesRouter(() => snippetRepository.listCategories()));
+    router.use('/', createImportExportRouter(importSnippets, exportSnippets));
+    router.use('/run', createRunnerRouter(buildPreview));
+    return router;
+  };
+
+  app.use('/api/v1', createApiRouter());
+  app.use('/api', createApiRouter());
   app.use(errorHandler);
 
   return app;

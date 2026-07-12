@@ -21,3 +21,15 @@ export class ValidationError extends AppError {
     super(message, 'VALIDATION_ERROR', 400, details);
   }
 }
+
+export class PreconditionFailedError extends AppError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 'PRECONDITION_FAILED', 412, details);
+  }
+}
+
+export class ConflictError extends AppError {
+  constructor(message: string, details?: Record<string, unknown>) {
+    super(message, 'CONFLICT', 409, details);
+  }
+}

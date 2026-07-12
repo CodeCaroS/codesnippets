@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import type { HealthResponse } from '@codesnippets/shared';
+import { API_VERSION } from '../middleware/request-context.js';
 
 export const createHealthRouter = ({
   version,
@@ -17,6 +18,7 @@ export const createHealthRouter = ({
       version,
       database: connected ? 'connected' : 'disconnected',
       timestamp: new Date().toISOString(),
+      apiVersion: API_VERSION,
     };
 
     response.json(body);

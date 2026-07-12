@@ -15,6 +15,7 @@ export const errorHandler = (
         code: error.code,
         message: error.message,
         details: error.details ?? {},
+        requestId: response.locals.requestId,
       },
     });
     return;
@@ -26,6 +27,7 @@ export const errorHandler = (
         code: 'VALIDATION_ERROR',
         message: 'Request validation failed',
         details: error.flatten(),
+        requestId: response.locals.requestId,
       },
     });
     return;
@@ -37,6 +39,7 @@ export const errorHandler = (
       code: 'INTERNAL_SERVER_ERROR',
       message: 'Something went wrong',
       details: {},
+      requestId: response.locals.requestId,
     },
   });
 };
