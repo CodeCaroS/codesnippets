@@ -1,6 +1,6 @@
 import { createApp } from './api/server.js';
-import { loadConfig } from './config.js';
-import { isLoopbackHost } from './host-policy.js';
+import { loadConfig } from './config/config.js';
+import { isLoopbackHost } from './config/host-policy.js';
 import { createDatabase } from './infrastructure/database/database.js';
 
 const config = loadConfig();

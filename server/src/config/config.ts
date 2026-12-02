@@ -1,5 +1,5 @@
 import { resolveLoopbackHost } from './host-policy.js';
-import { validateApiToken } from './api/middleware/authentication.js';
+import { validateApiToken } from '../api/middleware/authentication.js';
 
 export type ServerConfig = {
   port: number;

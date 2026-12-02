@@ -5,8 +5,6 @@ import type {
   HealthResponse,
   ImportExportData,
   PaginatedResponse,
-  SearchSnippetsRequest,
-  SearchSnippetsResponse,
   Snippet,
   SnippetResponse,
   UpdateSnippetRequest,
@@ -17,7 +15,6 @@ import {
   isImportExportData,
   isNamedCollection,
   isPaginatedSnippetsResponse,
-  isSearchSnippetsResponse,
   isSnippetResponse,
 } from '@codesnippets/shared';
 
@@ -127,12 +124,6 @@ export const archiveSnippet = async (id: string) =>
 
 export const favoriteSnippet = async (id: string) =>
   (await request<SnippetResponse>(`/snippets/${encodeURIComponent(id)}/favorite`, { method: 'POST' }, isSnippetResponse)).data;
-
-export const searchSnippets = (query: SearchSnippetsRequest) =>
-  request<SearchSnippetsResponse>('/search', {
-    method: 'POST',
-    body: JSON.stringify(query),
-  }, isSearchSnippetsResponse);
 
 export const getHealth = () => request<HealthResponse>('/health', undefined, isHealthResponse);
 

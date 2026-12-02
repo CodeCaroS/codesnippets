@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { appRoutes } from '../app/router';
+import { appRoutes } from './router';
 import { defaultWorkspacePreferences } from '../modules/settings';
 
 vi.mock('../modules/snippets/api/snippets-api', () => ({
@@ -19,7 +19,6 @@ vi.mock('../modules/snippets/api/snippets-api', () => ({
   getSnippets: vi.fn(),
   getTags: vi.fn(),
   importSnippets: vi.fn(),
-  searchSnippets: vi.fn(),
   updateSnippet: vi.fn(),
 }));
 

@@ -40,4 +40,4 @@ ADR 0001 relies on loopback binding. That stops other machines, but not websites
 - [server/src/api/middleware/request-guard.ts](../../server/src/api/middleware/request-guard.ts)
 - [server/src/infrastructure/preview/preview-builder.ts](../../server/src/infrastructure/preview/preview-builder.ts)
 - [server/src/application/idempotency-store.ts](../../server/src/application/idempotency-store.ts)
-- [docker-entrypoint.sh](../../docker-entrypoint.sh)
+- [docker/entrypoint.sh](../../docker/entrypoint.sh)

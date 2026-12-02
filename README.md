@@ -115,22 +115,28 @@ client  ->  REST API  ->  application use cases  ->  domain ports  ->  SQLite ad
 ```
 
 ```text
-client/
-  src/app/                 Router and application shell
-  src/modules/workspace/  Main editor, library, templates, and state hooks
-  src/modules/runner/     Preview iframe and console panel
-  src/modules/snippets/   API client and snippet editor flows
-  src/modules/settings/   Preferences and import/export UI
-  src/shared/             Reusable UI and browser infrastructure
+client/src/
+  app/                     Router, application shell, routing tests
+  modules/
+    workspace/             Main editor, library, templates, state hooks
+    snippets/              API client and single-snippet editor
+    runner/                Preview iframe and console
+    settings/              Preferences and backups
+    import-export/         JSON import/export page
+    agent-guide/           In-app integration docs
+  shared/                  Reusable UI and browser infrastructure
 
-server/
-  src/domain/             Snippet model and repository ports
-  src/application/        Use cases and application errors
-  src/infrastructure/     SQLite, migrations, repositories, preview builder
-  src/api/                 Routes, validation, serializers, middleware, OpenAPI
+server/src/
+  config/                  Environment parsing and bind policy
+  domain/                  Snippet model and repository ports
+  application/             Use cases, ports, application errors
+  infrastructure/          SQLite, migrations, repositories, preview builder
+  api/                     Routes, middleware, validation, serializers, OpenAPI
+  test/                    Test doubles
 
-shared/
-  src/index.ts             Shared DTOs, request types, and runtime validators
+shared/src/                DTOs, request types, runtime validators
+docker/                    nginx configuration and server entrypoint
+docs/adr/                  Architecture decision records
 ```
 
 ## Security boundaries
