@@ -29,7 +29,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s CMD ["node", "-e", "f
 ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["node", "server/dist/index.js"]
 
-FROM nginx:1.30-alpine AS client
+FROM nginx:1.31-alpine AS client
 COPY --from=build /app/client/dist /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 EXPOSE 80
