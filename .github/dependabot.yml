@@ -4,6 +4,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint supports TypeScript below 6.1 only. Remove once its peer range allows newer versions.
+      - dependency-name: typescript
+        versions: [">=6.1.0"]
     cooldown:
       default-days: 7
     groups:
