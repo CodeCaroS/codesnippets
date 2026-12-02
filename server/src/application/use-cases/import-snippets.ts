@@ -6,8 +6,7 @@ export class ImportSnippetsUseCase {
   constructor(private readonly repository: SnippetRepository) {}
 
   async execute(data: ImportExportData): Promise<{ imported: number }> {
-    for (const snippet of data.snippets) {
-      const entity: Snippet = {
+    const entities = data.snippets.map((snippet): Snippet => ({
         id: snippet.id,
         title: snippet.title,
         description: snippet.description,
@@ -21,10 +20,9 @@ export class ImportSnippetsUseCase {
         archived: snippet.archived,
         createdAt: new Date(snippet.createdAt),
         updatedAt: new Date(snippet.updatedAt),
-      };
+    }));
 
-      await this.repository.save(entity);
-    }
+    await this.repository.saveMany(entities);
 
     return { imported: data.snippets.length };
   }

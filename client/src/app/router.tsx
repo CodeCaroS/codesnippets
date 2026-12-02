@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter } from 'react-router';
 import { App } from './App';
 
 const WorkspacePage = lazy(() => import('../modules/workspace/ui/WorkspacePage').then((module) => ({ default: module.WorkspacePage })));

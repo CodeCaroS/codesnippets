@@ -15,7 +15,7 @@ describe('preview builder', () => {
     expect(document).toContain('const userScript =');
     expect(document).toContain('window.Babel.transform');
     expect(document).toContain('new Function(executableScript)();');
-    expect(document).toContain('render(<App />)');
+    expect(document).toContain('render(\\u003cApp />)');
   });
 
   it('escapes closing script tags inside user JavaScript', () => {
@@ -26,8 +26,33 @@ describe('preview builder', () => {
       javascript: 'console.log("</script>")',
     });
 
-    expect(document).toContain('<\\/script>');
+    expect(document).toContain('\\u003c/script>');
     expect(document).not.toContain('console.log("</script>")');
+  });
+
+  it('escapes script-state and style breakouts', () => {
+    const document = previewBuilder.build({
+      executionId: '6dce4941-5a76-45a8-a05d-0a0c7c9459c7',
+      html: '',
+      css: 'a::after { content: "</style><script>alert(1)</script>"; }',
+      javascript: 'const marker = "<!--<script>";',
+    });
+
+    expect(document).not.toContain('<!--<script>');
+    expect(document.match(/<\/style>/g)).toHaveLength(1);
+  });
+
+  it('restricts previews to https resources without frames, forms or base changes', () => {
+    const document = previewBuilder.build({
+      executionId: '6dce4941-5a76-45a8-a05d-0a0c7c9459c7',
+      html: '',
+      css: '',
+      javascript: '',
+    });
+
+    expect(document.indexOf('Content-Security-Policy')).toBeLessThan(document.indexOf('<style>'));
+    expect(document).toContain("default-src 'none'");
+    expect(document).toContain('connect-src https:;');
   });
 
   it('includes the execution ID in every console message', () => {

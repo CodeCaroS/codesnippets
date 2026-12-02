@@ -9,9 +9,10 @@ import { DuplicateSnippetUseCase } from '../../application/use-cases/duplicate-s
 import { ArchiveSnippetUseCase } from '../../application/use-cases/archive-snippet.js';
 import { FavoriteSnippetUseCase } from '../../application/use-cases/favorite-snippet.js';
 import { GetSnippetUseCase } from '../../application/use-cases/get-snippet.js';
-import { ListSnippetsUseCase } from '../../application/use-cases/list-snippets.js';
-import { validate } from '../middleware/validation.js';
-import { asyncHandler } from '../middleware/async-handler.js';
+import { SearchSnippetsUseCase } from '../../application/use-cases/search-snippets.js';
+import type { IdempotencyStore } from '../../application/idempotency-store.js';
+import { parseOrThrow, validateBody } from '../middleware/validation.js';
+import { categorySchema, descriptionSchema, sourceUrlSchema, tagsSchema, titleSchema } from '../schemas.js';
 import { toSnippetDto } from '../serializers/snippet.js';
 import { createSnippetEtag } from '../etag.js';
 import { ConflictError, PreconditionFailedError, ValidationError } from '../../application/errors.js';
@@ -32,14 +33,14 @@ const mutationContextSchema = z.object({
 });
 
 const createSnippetSchema = z.object({
-  title: z.string().min(1),
-  description: z.string().optional(),
-  sourceUrl: z.string().trim().url().or(z.literal('')).optional(),
+  title: titleSchema,
+  description: descriptionSchema.optional(),
+  sourceUrl: sourceUrlSchema.optional(),
   html: z.string().optional(),
   css: z.string().optional(),
   javascript: z.string().optional(),
-  tags: z.array(z.string()).optional(),
-  category: z.string().optional(),
+  tags: tagsSchema.optional(),
+  category: categorySchema.optional(),
   mutationContext: mutationContextSchema.optional(),
 });
 
@@ -55,11 +56,9 @@ const querySchema = z.object({
   tag: z.preprocess((value) => Array.isArray(value) ? value : value ? [value] : undefined, z.array(z.string()).optional()),
   sort: z.enum(['updatedAt', 'createdAt', 'title']).optional(),
   direction: z.enum(['asc', 'desc']).optional(),
-  page: z.coerce.number().int().positive().default(1),
+  page: z.coerce.number().int().positive().max(1_000_000).default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(50),
 });
-
-type IdempotencyEntry = { fingerprint: string; result: Promise<Snippet> };
 
 export const createSnippetsRouter = (dependencies: {
   createSnippet: CreateSnippetUseCase;
@@ -69,65 +68,65 @@ export const createSnippetsRouter = (dependencies: {
   archiveSnippet: ArchiveSnippetUseCase;
   favoriteSnippet: FavoriteSnippetUseCase;
   getSnippet: GetSnippetUseCase;
-  listSnippets: ListSnippetsUseCase;
-  idempotencyStore?: Map<string, IdempotencyEntry>;
+  searchSnippets: SearchSnippetsUseCase;
+  idempotencyStore: IdempotencyStore<Snippet>;
 }): Router => {
   const router = Router();
-  const getParamId = (value: string | string[]): string => (Array.isArray(value) ? value[0] ?? '' : value);
+  const getParamId = (params: unknown): string => parseOrThrow(paramsSchema, params).id;
   const sendSnippet = (response: Response, snippet: Snippet, status = 200) => {
     response.setHeader('ETag', createSnippetEtag(snippet));
     response.status(status).json({ data: toSnippetDto(snippet) } satisfies SnippetResponse);
   };
 
-  router.get('/', validate(querySchema, 'query'), asyncHandler(async (request, response) => {
-      const query = querySchema.parse(request.query);
-      const snippets = await dependencies.listSnippets.execute({
+  router.get('/', async (request, response) => {
+      const query = parseOrThrow(querySchema, request.query);
+      const { snippets, total } = await dependencies.searchSnippets.execute({
         archived: query.archived,
         favorite: query.favorite,
         category: query.category,
         tags: query.tag,
         sort: query.sort,
         direction: query.direction,
-      });
+      }, { limit: query.pageSize, offset: (query.page - 1) * query.pageSize });
 
       const payload: PaginatedResponse<SnippetDto> = {
-        data: snippets.slice((query.page - 1) * query.pageSize, query.page * query.pageSize).map(toSnippetDto),
-        total: snippets.length,
+        data: snippets.map(toSnippetDto),
+        total,
         page: query.page,
         pageSize: query.pageSize,
       };
 
       response.json(payload);
-  }));
+  });
 
-  router.get('/:id', validate(paramsSchema, 'params'), asyncHandler(async (request, response) => {
-      const snippet = await dependencies.getSnippet.execute(getParamId(request.params.id));
+  router.get('/:id', async (request, response) => {
+      const snippet = await dependencies.getSnippet.execute(getParamId(request.params));
       sendSnippet(response, snippet);
-  }));
+  });
 
-  router.post('/', validate(createSnippetSchema), asyncHandler(async (request, response) => {
+  router.post('/', validateBody(createSnippetSchema), async (request, response) => {
       const input = request.body as z.infer<typeof createSnippetSchema>;
       const key = request.header('idempotency-key')?.trim();
       if (key && !/^[A-Za-z0-9._:-]{8,128}$/.test(key)) {
         throw new ValidationError('Invalid Idempotency-Key');
       }
       const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
-      const existing = key ? dependencies.idempotencyStore?.get(key) : undefined;
+      const existing = key ? dependencies.idempotencyStore.get(key) : undefined;
       if (existing && existing.fingerprint !== fingerprint) {
         throw new ConflictError('Idempotency-Key was already used with a different request');
       }
       const result = existing?.result ?? dependencies.createSnippet.execute(input);
-      if (key && !existing) dependencies.idempotencyStore?.set(key, { fingerprint, result });
+      if (key && !existing) dependencies.idempotencyStore.set(key, fingerprint, result);
       const snippet = await result.catch((error) => {
-        if (key) dependencies.idempotencyStore?.delete(key);
+        if (key) dependencies.idempotencyStore.delete(key);
         throw error;
       });
       if (existing) response.setHeader('Idempotency-Replayed', 'true');
       sendSnippet(response, snippet, 201);
-  }));
+  });
 
-  router.patch('/:id', validate(paramsSchema, 'params'), validate(updateSnippetSchema), asyncHandler(async (request, response) => {
-      const id = getParamId(request.params.id);
+  router.patch('/:id', validateBody(updateSnippetSchema), async (request, response) => {
+      const id = getParamId(request.params);
       const current = await dependencies.getSnippet.execute(id);
       const suppliedEtag = request.header('if-match');
       if (suppliedEtag && suppliedEtag !== createSnippetEtag(current)) {
@@ -142,27 +141,27 @@ export const createSnippetsRouter = (dependencies: {
         suppliedEtag ? current.updatedAt.toISOString() : undefined,
       );
       sendSnippet(response, snippet);
-  }));
+  });
 
-  router.delete('/:id', validate(paramsSchema, 'params'), asyncHandler(async (request, response) => {
-      await dependencies.deleteSnippet.execute(getParamId(request.params.id));
+  router.delete('/:id', async (request, response) => {
+      await dependencies.deleteSnippet.execute(getParamId(request.params));
       response.status(204).send();
-  }));
+  });
 
-  router.post('/:id/duplicate', validate(paramsSchema, 'params'), asyncHandler(async (request, response) => {
-      const snippet = await dependencies.duplicateSnippet.execute(getParamId(request.params.id));
+  router.post('/:id/duplicate', async (request, response) => {
+      const snippet = await dependencies.duplicateSnippet.execute(getParamId(request.params));
       sendSnippet(response, snippet, 201);
-  }));
+  });
 
-  router.post('/:id/archive', validate(paramsSchema, 'params'), asyncHandler(async (request, response) => {
-      const snippet = await dependencies.archiveSnippet.execute(getParamId(request.params.id));
+  router.post('/:id/archive', async (request, response) => {
+      const snippet = await dependencies.archiveSnippet.execute(getParamId(request.params));
       sendSnippet(response, snippet);
-  }));
+  });
 
-  router.post('/:id/favorite', validate(paramsSchema, 'params'), asyncHandler(async (request, response) => {
-      const snippet = await dependencies.favoriteSnippet.execute(getParamId(request.params.id));
+  router.post('/:id/favorite', async (request, response) => {
+      const snippet = await dependencies.favoriteSnippet.execute(getParamId(request.params));
       sendSnippet(response, snippet);
-  }));
+  });
 
   return router;
 };

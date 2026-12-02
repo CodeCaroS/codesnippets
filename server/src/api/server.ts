@@ -11,7 +11,6 @@ import { ExportSnippetsUseCase } from '../application/use-cases/export-snippets.
 import { FavoriteSnippetUseCase } from '../application/use-cases/favorite-snippet.js';
 import { GetSnippetUseCase } from '../application/use-cases/get-snippet.js';
 import { ImportSnippetsUseCase } from '../application/use-cases/import-snippets.js';
-import { ListSnippetsUseCase } from '../application/use-cases/list-snippets.js';
 import { SearchSnippetsUseCase } from '../application/use-cases/search-snippets.js';
 import { UpdateSnippetUseCase } from '../application/use-cases/update-snippet.js';
 import { errorHandler } from './middleware/error-handler.js';
@@ -23,7 +22,7 @@ import { createRunnerRouter } from './routes/runner.js';
 import { createSearchRouter } from './routes/search.js';
 import { createSnippetsRouter } from './routes/snippets.js';
 import { createTagsRouter } from './routes/tags.js';
-import { checkDatabaseConnection, createDatabase } from '../infrastructure/database/database.js';
+import { checkDatabaseConnection, createDatabase, type SQLiteDatabase } from '../infrastructure/database/database.js';
 import { SQLiteSnippetRepository } from '../infrastructure/repositories/sqlite-snippet-repository.js';
 import { SQLiteTagRepository } from '../infrastructure/repositories/sqlite-tag-repository.js';
 import { SandboxedPreviewDocumentBuilder } from '../infrastructure/preview/preview-builder.js';
@@ -31,19 +30,29 @@ import { createCapabilitiesRouter } from './routes/capabilities.js';
 import { createTokenAuthentication } from './middleware/authentication.js';
 import { requestContext } from './middleware/request-context.js';
 import { createRateLimiter } from './middleware/rate-limit.js';
+import { createRequestGuard, defaultAllowedOrigins } from './middleware/request-guard.js';
+import { IdempotencyStore } from '../application/idempotency-store.js';
+import { NotFoundError } from '../application/errors.js';
+import type { Snippet } from '../domain/snippet.js';
 
 export const createApp = ({
+  database,
   databasePath,
   version = '0.1.0',
   apiToken,
   rateLimit,
+  allowedHosts = [],
+  allowedOrigins = defaultAllowedOrigins,
 }: {
+  database?: SQLiteDatabase;
   databasePath?: string;
   version?: string;
   apiToken?: string;
   rateLimit?: { max?: number; windowMs?: number };
+  allowedHosts?: string[];
+  allowedOrigins?: string[];
 } = {}) => {
-  const db = createDatabase(databasePath);
+  const db = database ?? createDatabase(databasePath);
   const snippetRepository = new SQLiteSnippetRepository(db);
   const tagRepository = new SQLiteTagRepository(db);
 
@@ -54,7 +63,6 @@ export const createApp = ({
   const archiveSnippet = new ArchiveSnippetUseCase(snippetRepository);
   const favoriteSnippet = new FavoriteSnippetUseCase(snippetRepository);
   const getSnippet = new GetSnippetUseCase(snippetRepository);
-  const listSnippets = new ListSnippetsUseCase(snippetRepository);
   const searchSnippets = new SearchSnippetsUseCase(snippetRepository);
   const importSnippets = new ImportSnippetsUseCase(snippetRepository);
   const exportSnippets = new ExportSnippetsUseCase(snippetRepository);
@@ -62,18 +70,15 @@ export const createApp = ({
 
   const app = express();
   app.disable('x-powered-by');
-  app.use(
-    cors({
-      origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/],
-    }),
-  );
-  app.use(helmet({ crossOriginResourcePolicy: false }));
-  app.use(morgan('dev'));
-  app.use(express.json({ limit: '1mb' }));
+  // Cheap rejections run first: no request body is parsed before guard, rate limit and authentication.
   app.use(requestContext);
+  app.use(helmet());
+  app.use(morgan('dev'));
+  app.use(createRequestGuard({ allowedHosts, allowedOrigins }));
+  app.use(cors({ origin: allowedOrigins }));
   app.use(createRateLimiter(rateLimit));
 
-  const idempotencyStore = new Map();
+  const idempotencyStore = new IdempotencyStore<Snippet>();
 
   const createApiRouter = () => {
     const router = express.Router();
@@ -81,6 +86,9 @@ export const createApp = ({
     router.use('/capabilities', createCapabilitiesRouter());
     router.use('/docs', createDocsRouter());
     router.use(createTokenAuthentication(apiToken));
+    // Mounted before the general body parser because backups need a larger limit.
+    router.use('/', createImportExportRouter(importSnippets, exportSnippets));
+    router.use(express.json({ limit: '1mb' }));
     router.use('/snippets', createSnippetsRouter({
       createSnippet,
       updateSnippet,
@@ -89,19 +97,21 @@ export const createApp = ({
       archiveSnippet,
       favoriteSnippet,
       getSnippet,
-      listSnippets,
+      searchSnippets,
       idempotencyStore,
     }));
     router.use('/search', createSearchRouter(searchSnippets));
     router.use('/tags', createTagsRouter(tagRepository));
     router.use('/categories', createCategoriesRouter(() => snippetRepository.listCategories()));
-    router.use('/', createImportExportRouter(importSnippets, exportSnippets));
     router.use('/run', createRunnerRouter(buildPreview));
     return router;
   };
 
   app.use('/api/v1', createApiRouter());
   app.use('/api', createApiRouter());
+  app.use(() => {
+    throw new NotFoundError('Route not found');
+  });
   app.use(errorHandler);
 
   return app;

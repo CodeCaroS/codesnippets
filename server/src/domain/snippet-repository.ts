@@ -1,4 +1,4 @@
-import { Snippet, SnippetId, UpdateSnippetCommand, SnippetSearchQuery } from './snippet.js';
+import { Snippet, SnippetId, SnippetPage, SnippetPageRequest, UpdateSnippetCommand, SnippetSearchQuery } from './snippet.js';
 
 export type SnippetUpdateResult =
   | { status: 'updated'; snippet: Snippet }
@@ -8,7 +8,10 @@ export type SnippetUpdateResult =
 export interface SnippetRepository {
   findById(id: SnippetId): Promise<Snippet | null>;
   findAll(query?: SnippetSearchQuery): Promise<Snippet[]>;
+  findPage(query: SnippetSearchQuery, page: SnippetPageRequest): Promise<SnippetPage>;
   save(snippet: Snippet): Promise<void>;
+  /** Saves every snippet or none. */
+  saveMany(snippets: Snippet[]): Promise<void>;
   update(id: SnippetId, command: UpdateSnippetCommand, expectedUpdatedAt?: string): Promise<SnippetUpdateResult>;
   delete(id: SnippetId): Promise<boolean>;
 }

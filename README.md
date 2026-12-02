@@ -14,16 +14,16 @@ Offline-first playground for HTML, CSS, and JavaScript snippets. CodeSnippets co
 
 ## Stack
 
-- Frontend: React 18, Vite, TypeScript, CodeMirror 6, TanStack Query
-- Backend: Node.js, Express, TypeScript, better-sqlite3
+- Frontend: React 19, Vite 8, TypeScript, CodeMirror 6, TanStack Query
+- Backend: Node.js, Express 5, TypeScript, better-sqlite3
 - Database: local SQLite file with WAL mode
 - Shared contracts: TypeScript DTOs in `shared`
 - Tests: Vitest, Testing Library, Supertest
 
 ## Requirements
 
-- Node.js 18 or newer
-- npm 9 or newer
+- Node.js 22.22 or newer (Node.js 26 LTS recommended)
+- npm 10 or newer
 
 ## Quick start
 
@@ -42,6 +42,7 @@ Open [http://localhost:5173](http://localhost:5173). The frontend talks to the b
 | `npm run build` | Build shared package, server, and client |
 | `npm test` | Run server and client tests |
 | `npm run check` | Run lint, all tests, and production build |
+| `npm run audit` | Fail on known high or critical dependency vulnerabilities |
 
 The backend also supports `npm run dev --workspace=server`, `npm run test --workspace=server`, and `npm run build --workspace=server`. The client provides the equivalent workspace commands.
 
@@ -53,6 +54,9 @@ The server binds to loopback by default and accepts these environment variables:
 | --- | --- | --- |
 | `PORT` | `3001` | Backend HTTP port |
 | `DATABASE_PATH` | application default | SQLite database path |
+| `HOST` | `127.0.0.1` | Bind address; only loopback unless `ALLOW_NON_LOOPBACK_HOST=true` permits `0.0.0.0` |
+| `ALLOWED_HOSTS` | unset | Extra host names accepted in the `Host` header, comma-separated |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,http://127.0.0.1:5173` | Browser origins allowed to call the API, comma-separated |
 | `VITE_API_PORT` | `3001` | Backend port used by the Vite development proxy |
 | `CODESNIPPETS_API_TOKEN` | unset | Optional service bearer token; minimum 24 characters and server-side only |
 
@@ -68,7 +72,7 @@ The API is local-only by default: `http://127.0.0.1:3001/api`. Versioned routes 
 
 When `CODESNIPPETS_API_TOKEN` is configured, protected requests require `Authorization: Bearer <token>`. Health, capabilities, and docs remain public. Never place this token in browser JavaScript.
 
-List query parameters and search bodies support `page` and `pageSize` (default `50`, maximum `100`) with stable sorting and total counts. Create requests may send an `Idempotency-Key` (8–128 safe characters); replaying the same payload returns the original record, while reuse with another payload returns `409`. Responses include request/API-version and standard rate-limit headers; exhausted windows return typed `429 RATE_LIMITED` errors with `Retry-After`.
+List query parameters and search bodies support `page` and `pageSize` (default `50`, maximum `100`) with stable sorting and total counts. Create requests may send an `Idempotency-Key` (8–128 safe characters); replaying the same payload within 24 hours and before a restart returns the original record, while reuse with another payload returns `409`. Responses include request/API-version and standard rate-limit headers; exhausted windows return typed `429 RATE_LIMITED` errors with `Retry-After`.
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
@@ -86,7 +90,7 @@ List query parameters and search bodies support `page` and `pageSize` (default `
 | `GET` | `/categories` | List categories |
 | `POST` | `/search` | Run structured snippet search |
 | `GET` | `/export` | Export snippet library as JSON |
-| `POST` | `/import` | Import snippet library JSON |
+| `POST` | `/import` | Import snippet library JSON atomically (up to 50 MB) |
 | `POST` | `/run` | Build sandboxed preview document |
 | `GET` | `/docs` | Return the OpenAPI specification |
 
@@ -132,11 +136,15 @@ shared/
 ## Security boundaries
 
 - User JavaScript executes only in a sandboxed iframe with `allow-scripts`.
+- Previews carry a Content Security Policy that allows only `https:` resources and blocks frames and forms.
 - The server is restricted to loopback by default.
-- CORS allows local development origins only.
-- API input is validated with Zod at the HTTP boundary.
+- `Host`, `Origin` and `Sec-Fetch-Site` checks reject DNS rebinding and cross-site requests.
+- Authentication runs before request bodies are parsed; API input is validated with Zod at the HTTP boundary.
 - Helmet adds HTTP security headers.
+- The server container runs as the unprivileged `node` user.
 - Preview documents use a dedicated builder instead of executing code in the main application window.
+
+Decisions and known limits: [ADR 0001](docs/adr/0001-preview-security-and-boundaries.md), [ADR 0002](docs/adr/0002-service-integration-contract.md), [ADR 0003](docs/adr/0003-local-request-boundary-and-preview-policy.md).
 
 ## Development quality gate
 

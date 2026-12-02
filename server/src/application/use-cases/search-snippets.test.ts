@@ -27,9 +27,10 @@ describe('SearchSnippetsUseCase', () => {
     await repository.save(createSnippet({ title: 'Node API', tags: ['node'], category: 'backend' }));
     const useCase = new SearchSnippetsUseCase(repository);
 
-    const results = await useCase.execute({ text: 'react', tags: ['react'] });
+    const { snippets: results, total } = await useCase.execute({ text: 'react', tags: ['react'] }, { limit: 10, offset: 0 });
 
     expect(results).toHaveLength(1);
+    expect(total).toBe(1);
     expect(results[0]?.title).toBe('React Card');
   });
 
@@ -43,9 +44,10 @@ describe('SearchSnippetsUseCase', () => {
     );
     const useCase = new SearchSnippetsUseCase(repository);
 
-    const results = await useCase.execute({ text: 'inspiration.example' });
+    const { snippets: results, total } = await useCase.execute({ text: 'inspiration.example' }, { limit: 10, offset: 0 });
 
     expect(results).toHaveLength(1);
+    expect(total).toBe(1);
     expect(results[0]?.sourceUrl).toBe('https://inspiration.example/card');
   });
 });

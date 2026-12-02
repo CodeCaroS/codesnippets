@@ -1,29 +1,17 @@
 import type { NextFunction, Request, Response } from 'express';
-import { ZodTypeAny } from 'zod';
+import { z } from 'zod';
 import { ValidationError } from '../../application/errors.js';
 
-type RequestSection = 'body' | 'query' | 'params';
-
-type MutableRequest = Request & {
-  [key: string]: unknown;
+export const parseOrThrow = <T extends z.ZodType>(schema: T, value: unknown): z.output<T> => {
+  const result = schema.safeParse(value);
+  if (!result.success) {
+    throw new ValidationError('Request validation failed', { issues: z.flattenError(result.error) });
+  }
+  return result.data;
 };
 
-export const validate = <T extends ZodTypeAny>(schema: T, section: RequestSection = 'body') => (
-  request: Request,
-  _response: Response,
-  next: NextFunction,
-): void => {
-  const result = schema.safeParse(request[section]);
-
-  if (!result.success) {
-    next(
-      new ValidationError('Request validation failed', {
-        issues: result.error.flatten(),
-      }),
-    );
-    return;
-  }
-
-  (request as MutableRequest)[section] = result.data;
+/** Validates and replaces the body. Query is read-only in Express 5: use parseOrThrow in the route. */
+export const validateBody = (schema: z.ZodType) => (request: Request, _response: Response, next: NextFunction): void => {
+  request.body = parseOrThrow(schema, request.body);
   next();
 };

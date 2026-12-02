@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { SnippetRepository, type SnippetUpdateResult } from '../../domain/snippet-repository.js';
-import { Snippet, SnippetId, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../../domain/snippet.js';
+import { Snippet, SnippetId, SnippetPage, SnippetPageRequest, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../../domain/snippet.js';
 import type { SQLiteDatabase } from '../database/database.js';
 
 interface SnippetRow {
@@ -28,15 +28,34 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       return null;
     }
 
-    return this.mapRowToSnippet(row);
+    return this.mapRows([row])[0] ?? null;
   }
 
   async findAll(query: SnippetSearchQuery = {}): Promise<Snippet[]> {
-    return this.querySnippets(query);
+    const { whereClause, params } = this.buildWhere(query);
+    const rows = this.db
+      .prepare(`SELECT s.* FROM snippets s ${whereClause} ${this.buildOrder(query)}`)
+      .all(...params) as SnippetRow[];
+
+    return this.mapRows(rows);
+  }
+
+  async findPage(query: SnippetSearchQuery, page: SnippetPageRequest): Promise<SnippetPage> {
+    const { whereClause, params } = this.buildWhere(query);
+    const { total } = this.db.prepare(`SELECT COUNT(*) AS total FROM snippets s ${whereClause}`).get(...params) as { total: number };
+    const rows = this.db
+      .prepare(`SELECT s.* FROM snippets s ${whereClause} ${this.buildOrder(query)} LIMIT ? OFFSET ?`)
+      .all(...params, page.limit, page.offset) as SnippetRow[];
+
+    return { snippets: this.mapRows(rows), total };
   }
 
   async save(snippet: Snippet): Promise<void> {
-    const saveSnippet = this.db.transaction((entity: Snippet) => {
+    await this.saveMany([snippet]);
+  }
+
+  async saveMany(snippets: Snippet[]): Promise<void> {
+    const saveSnippet = (entity: Snippet): void => {
       this.db.prepare(
         `INSERT INTO snippets (
           id, title, description, source_url, html, css, javascript, category, favorite, archived, created_at, updated_at
@@ -69,10 +88,12 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       );
 
       this.syncTags(entity.id, entity.tags);
-      this.cleanupOrphanTags();
-    });
+    };
 
-    saveSnippet(snippet);
+    this.db.transaction(() => {
+      snippets.forEach(saveSnippet);
+      this.cleanupOrphanTags();
+    })();
   }
 
   async update(id: SnippetId, command: UpdateSnippetCommand, expectedUpdatedAt?: string): Promise<SnippetUpdateResult> {
@@ -80,7 +101,8 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       const row = this.db.prepare('SELECT * FROM snippets WHERE id = ?').get(id) as SnippetRow | undefined;
       if (!row) return { status: 'not-found' };
 
-      const existing = this.mapRowToSnippet(row);
+      const [existing] = this.mapRows([row]);
+      if (!existing) return { status: 'not-found' };
       if (expectedUpdatedAt && existing.updatedAt.toISOString() !== expectedUpdatedAt) {
         return { status: 'conflict', snippet: existing };
       }
@@ -131,7 +153,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
     return rows.map((row) => ({ id: row.name, name: row.name }));
   }
 
-  private querySnippets(query: SnippetSearchQuery): Snippet[] {
+  private buildWhere(query: SnippetSearchQuery): { whereClause: string; params: unknown[] } {
     const conditions: string[] = [];
     const params: unknown[] = [];
 
@@ -151,8 +173,9 @@ export class SQLiteSnippetRepository implements SnippetRepository {
     }
 
     if (query.text?.trim()) {
-      const text = `%${query.text.trim()}%`;
-      conditions.push('(s.title LIKE ? OR s.description LIKE ? OR s.source_url LIKE ? OR s.html LIKE ? OR s.css LIKE ? OR s.javascript LIKE ?)');
+      const text = `%${query.text.trim().replace(/[\\%_]/g, '\\$&')}%`;
+      const columns = ['s.title', 's.description', 's.source_url', 's.html', 's.css', 's.javascript'];
+      conditions.push(`(${columns.map((column) => `${column} LIKE ? ESCAPE '\\'`).join(' OR ')})`);
       params.push(text, text, text, text, text, text);
     }
 
@@ -167,6 +190,10 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       params.push(...tags);
     }
 
+    return { whereClause: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '', params };
+  }
+
+  private buildOrder(query: SnippetSearchQuery): string {
     const sortColumn = {
       updatedAt: 's.updated_at',
       createdAt: 's.created_at',
@@ -174,24 +201,30 @@ export class SQLiteSnippetRepository implements SnippetRepository {
     }[query.sort ?? 'updatedAt'];
 
     const direction = query.direction === 'asc' ? 'ASC' : 'DESC';
-    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const rows = this.db
-      .prepare(`SELECT DISTINCT s.* FROM snippets s ${whereClause} ORDER BY ${sortColumn} ${direction}, s.id ASC`)
-      .all(...params) as SnippetRow[];
-
-    return rows.map((row) => this.mapRowToSnippet(row));
+    return `ORDER BY ${sortColumn} ${direction}, s.id ASC`;
   }
 
-  private mapRowToSnippet(row: SnippetRow): Snippet {
+  private mapRows(rows: SnippetRow[]): Snippet[] {
     const tagRows = this.db
       .prepare(
-        `SELECT t.name FROM tags t
+        `SELECT st.snippet_id AS snippetId, t.name FROM tags t
          INNER JOIN snippet_tags st ON st.tag_id = t.id
-         WHERE st.snippet_id = ?
+         WHERE st.snippet_id IN (SELECT value FROM json_each(?))
          ORDER BY t.name ASC`,
       )
-      .all(row.id) as Array<{ name: string }>;
+      .all(JSON.stringify(rows.map((row) => row.id))) as Array<{ snippetId: string; name: string }>;
 
+    const tagsBySnippet = new Map<string, string[]>();
+    for (const { snippetId, name } of tagRows) {
+      const tags = tagsBySnippet.get(snippetId);
+      if (tags) tags.push(name);
+      else tagsBySnippet.set(snippetId, [name]);
+    }
+
+    return rows.map((row) => this.toSnippet(row, tagsBySnippet.get(row.id) ?? []));
+  }
+
+  private toSnippet(row: SnippetRow, tags: string[]): Snippet {
     return {
       id: row.id,
       title: row.title,
@@ -200,7 +233,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       html: row.html,
       css: row.css,
       javascript: row.javascript,
-      tags: tagRows.map((tag) => tag.name),
+      tags,
       category: row.category,
       favorite: Boolean(row.favorite),
       archived: Boolean(row.archived),

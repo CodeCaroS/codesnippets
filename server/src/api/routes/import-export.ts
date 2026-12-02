@@ -1,16 +1,16 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import type { ImportExportData } from '@codesnippets/shared';
 import { ExportSnippetsUseCase } from '../../application/use-cases/export-snippets.js';
 import { ImportSnippetsUseCase } from '../../application/use-cases/import-snippets.js';
-import { validate } from '../middleware/validation.js';
-import { asyncHandler } from '../middleware/async-handler.js';
+import { validateBody } from '../middleware/validation.js';
+import { sourceUrlSchema } from '../schemas.js';
 
 const snippetSchema = z.object({
-  id: z.string().min(1),
+  id: z.string().min(1).max(128),
   title: z.string().min(1),
   description: z.string(),
-  sourceUrl: z.string().default(''),
+  sourceUrl: sourceUrlSchema.default(''),
   html: z.string(),
   css: z.string(),
   javascript: z.string(),
@@ -18,13 +18,13 @@ const snippetSchema = z.object({
   category: z.string(),
   favorite: z.boolean(),
   archived: z.boolean(),
-  createdAt: z.string().datetime(),
-  updatedAt: z.string().datetime(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
 });
 
 const schema = z.object({
   snippets: z.array(snippetSchema),
-  exportedAt: z.string().datetime(),
+  exportedAt: z.iso.datetime(),
   version: z.string().min(1),
 });
 
@@ -34,15 +34,15 @@ export const createImportExportRouter = (
 ): Router => {
   const router = Router();
 
-  router.post('/import', validate(schema), asyncHandler(async (request, response) => {
+  router.post('/import', express.json({ limit: '50mb' }), validateBody(schema), async (request, response) => {
       const result = await importUseCase.execute(request.body as ImportExportData);
       response.status(201).json(result);
-  }));
+  });
 
-  router.get('/export', asyncHandler(async (_request, response) => {
+  router.get('/export', async (_request, response) => {
       const payload = await exportUseCase.execute();
       response.json(payload);
-  }));
+  });
 
   return router;
 };

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { parseImportExportData } from '@codesnippets/shared';
 import { exportSnippets, importSnippets } from '../../snippets/api/snippets-api';
 import { Button } from '../../../shared/ui/Button';
 import { Textarea } from '../../../shared/ui/Input';
@@ -18,7 +19,7 @@ export const ImportExportPanel = () => {
   });
 
   const importMutation = useMutation({
-    mutationFn: async () => importSnippets(JSON.parse(payload)),
+    mutationFn: async () => importSnippets(parseImportExportData(JSON.parse(payload))),
     onSuccess: async (data) => {
       setStatus(`Imported ${data.imported} snippets.`);
       await queryClient.invalidateQueries({ queryKey: ['snippets'] });

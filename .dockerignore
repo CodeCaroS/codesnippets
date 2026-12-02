@@ -1,4 +1,12 @@
 node_modules
+**/node_modules
+**/dist
 .git
 *.log
+*.db*
+**/*.db*
+**/*.sqlite*
+.env*
+.agent-bug.md
+output
 test-results

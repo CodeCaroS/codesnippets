@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Bot, DatabaseBackup, FileCode, Layers, Settings } from 'lucide-react';
-import { NavLink } from 'react-router-dom';
+import { NavLink } from 'react-router';
 
 const navItems = [
   { to: '/', label: 'Workspace Playground', icon: FileCode },

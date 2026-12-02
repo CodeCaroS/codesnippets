@@ -38,7 +38,9 @@ export const PreviewFrame = ({
   const [isLandscape, setIsLandscape] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
-  onConsoleMessageRef.current = onConsoleMessage;
+  useEffect(() => {
+    onConsoleMessageRef.current = onConsoleMessage;
+  }, [onConsoleMessage]);
 
   useEffect(() => {
     const handleFullscreenChange = () => setIsFullscreen(document.fullscreenElement === previewRef.current);
@@ -181,6 +183,7 @@ export const PreviewFrame = ({
             <iframe
               className="preview-frame__iframe"
               ref={iframeRef}
+              referrerPolicy="no-referrer"
               sandbox="allow-scripts"
               srcDoc={srcDoc}
               title="Snippet preview"

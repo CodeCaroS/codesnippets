@@ -5,7 +5,7 @@ import { html as htmlLanguage } from '@codemirror/lang-html';
 import { javascript as javascriptLanguage } from '@codemirror/lang-javascript';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import type { CreateSnippetRequest, Snippet } from '@codesnippets/shared';
 import {
   createSnippet,
@@ -14,6 +14,7 @@ import {
   updateSnippet,
 } from '../api/snippets-api';
 import { Button } from '../../../shared/ui/Button';
+import { appendConsoleEntry } from '../../runner/domain/console-log';
 import { ConsolePanel, type ConsoleEntry } from '../../runner/ui/ConsolePanel';
 import { PreviewFrame } from '../../runner/ui/PreviewFrame';
 import { RunnerControls } from '../../runner/ui/RunnerControls';
@@ -229,7 +230,7 @@ export const SnippetEditorPage = () => {
             onReset={handleRun}
             onRun={handleRun}
             runVersion={runVersion}
-            onConsoleMessage={(entry) => setConsoleEntries((current) => [...current, entry])}
+            onConsoleMessage={(entry) => setConsoleEntries((current) => appendConsoleEntry(current, entry))}
           />
           <ConsolePanel entries={consoleEntries} onClear={() => setConsoleEntries([])} />
         </div>

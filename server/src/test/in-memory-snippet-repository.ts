@@ -1,5 +1,5 @@
 import { SnippetRepository, type SnippetUpdateResult } from '../domain/snippet-repository.js';
-import { Snippet, SnippetId, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../domain/snippet.js';
+import { Snippet, SnippetId, SnippetPage, SnippetPageRequest, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../domain/snippet.js';
 
 export class InMemorySnippetRepository implements SnippetRepository {
   private readonly items = new Map<SnippetId, Snippet>();
@@ -10,6 +10,15 @@ export class InMemorySnippetRepository implements SnippetRepository {
 
   async findAll(query: SnippetSearchQuery = {}): Promise<Snippet[]> {
     return this.filter(query);
+  }
+
+  async findPage(query: SnippetSearchQuery, page: SnippetPageRequest): Promise<SnippetPage> {
+    const matches = this.filter(query);
+    return { snippets: matches.slice(page.offset, page.offset + page.limit), total: matches.length };
+  }
+
+  async saveMany(snippets: Snippet[]): Promise<void> {
+    for (const snippet of snippets) await this.save(snippet);
   }
 
   async save(snippet: Snippet): Promise<void> {
