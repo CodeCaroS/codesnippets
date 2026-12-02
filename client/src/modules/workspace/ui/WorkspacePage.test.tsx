@@ -110,7 +110,7 @@ describe('WorkspacePage', () => {
     renderWorkspace();
 
     fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'React 18 + CDN' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^React 18 \+ CDN/ }));
 
     expect(screen.getByText('Use Template')).toBeInTheDocument();
     expect(screen.getByDisplayValue('React 18 + CDN')).toBeInTheDocument();
@@ -131,14 +131,14 @@ describe('WorkspacePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'metadata.json' }));
     await waitFor(() => expect(screen.getByDisplayValue('Reference Card')).toBeInTheDocument());
     fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Save Current as Template' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Save Current as Template/ }));
 
     expect(screen.getByText('Create Template')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Template Name'), { target: { value: 'Card Starter' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Template' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Templates' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Card Starter' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Card Starter/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create Workspace Snippet' }));
 
     await waitFor(() => expect(api.createSnippet).toHaveBeenCalled());

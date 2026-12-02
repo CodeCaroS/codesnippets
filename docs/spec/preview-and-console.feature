@@ -1,117 +1,166 @@
 Feature: Preview and console
 
-  @automated
   Scenario: Run when a snippet opens
-    When a snippet is opened
-    Then its preview runs
+    Given the snippet "Alpha" is open
+    Then the preview shows "one"
+    And the server received 1 "POST" request to "/run"
 
-  @manual
   Scenario: Run automatically
-    Given "Auto-run" is on
-    When I change code and pause
-    Then the preview runs with the new code
+    Given the snippet "Alpha" is open
+    When I replace the code with "<p>two</p>"
+    Then the preview shows "two"
 
-  @automated
   Scenario: Do not run automatically
-    Given "Auto-run" is off
-    When I change code
-    Then the preview does not run
+    Given the snippet "Alpha" is open
+    When I switch "Auto-run" off
+    And I replace the code with "<p>two</p>"
+    Then the preview does not show "two"
+    And the server received 1 "POST" request to "/run"
 
-  @manual
   Scenario Outline: Run on request
-    When I use <trigger>
-    Then the console is cleared and the preview runs
+    Given the snippet "Alpha" is open
+    When I switch "Auto-run" off
+    And I replace the code with "<p>two</p>"
+    And I choose "<button>"
+    Then the preview shows "two"
+    And the console shows "<message>" as "info"
 
     Examples:
-      | trigger         |
-      | "Run"           |
-      | "Reset Preview" |
-      | Ctrl+Enter      |
-      | Cmd+Enter       |
+      | button        | message                            |
+      | Run           | Executing sandbox compile cycle... |
+      | Reset Preview | Resetting sandbox frame...         |
 
-  @automated
+  Scenario Outline: Run with the keyboard
+    Given the snippet "Alpha" is open
+    When I switch "Auto-run" off
+    And I replace the code with "<p>two</p>"
+    And I press "<keys>"
+    Then the preview shows "two"
+
+    Examples:
+      | keys          |
+      | Control+Enter |
+      | Meta+Enter    |
+
   Scenario: Outdated results
-    Given a newer run has started
-    When the result or a console message of an older run arrives
-    Then it is ignored
+    Given the snippet "Alpha" is open
+    And the answer to the next "POST" request to "/run" is held back
+    When I replace the code with "<p>older</p>"
+    And I choose "Run"
+    And I replace the code with "<p>newer</p>"
+    And I choose "Run"
+    Then the preview shows "newer"
+    When the held answer arrives
+    Then the preview shows "newer"
+    And the preview does not show "older"
 
-  @manual
+  Scenario: Messages of another run
+    Given a snippet "Forged" with:
+      | javascript | parent.postMessage({source:'codesnippets-preview',type:'console',executionId:'old',level:'log',args:['forged']},'*');console.log('real') |
+    When the snippet "Forged" is open
+    Then the console shows "real" as "log"
+    And the console does not show "forged"
+
   Scenario: Building the preview fails
-    When the preview cannot be built
-    Then "Preview Generation Failed" and the reason are shown
+    Given the server rejects "POST" requests to "/run" with "No preview today"
+    When the snippet "Alpha" is open
+    Then I see the alert "Preview Generation Failed"
+    And I see the alert "No preview today"
 
-  @manual
   Scenario Outline: Choose a viewport
-    When I choose "<viewport>"
-    Then the preview is <size> wide where space allows
+    Given the snippet "Alpha" is open
+    When I choose "<viewport> viewport"
+    Then the preview is sized "<width>" by "<height>"
+    And the button "<viewport> viewport" is pressed
 
     Examples:
-      | viewport | size    |
-      | Mobile   | 390 px  |
-      | Tablet   | 768 px  |
-      | Desktop  | 1440 px |
+      | viewport       | width  | height |
+      | Mobile 390px   | 390px  | 844px  |
+      | Tablet 768px   | 768px  | 1024px |
+      | Desktop 1440px | 1440px | 900px  |
 
-  @manual
   Scenario: Landscape
-    Given "Mobile" or "Tablet" is chosen
-    When I choose "Landscape"
-    Then width and height are exchanged
-    And landscape is unavailable for "Desktop"
+    Given the snippet "Alpha" is open
+    Then the button "Use landscape orientation" is disabled
+    When I choose "Mobile 390px viewport"
+    And I choose "Use landscape orientation"
+    Then the preview is sized "844px" by "390px"
+    When I choose "Use portrait orientation"
+    Then the preview is sized "390px" by "844px"
 
-  @manual
   Scenario: Full screen
-    When I open the preview in full screen
-    Then I can leave it again with its button
+    Given the snippet "Alpha" is open
+    When I choose "Open fullscreen preview"
+    Then the preview is in full screen
+    When I choose "Exit fullscreen preview"
+    Then the preview is not in full screen
 
-  @automated
   Scenario: Transform JSX
-    Given the snippet loads Babel
-    When its JavaScript contains JSX
-    Then it is transformed before it runs
+    Given the script "https://unpkg.com/babel.js" is served as:
+      """
+      window.Babel = { transform: (source) => ({ code: source.replace('<App />', '"jsx"') }) };
+      """
+    And a snippet "Jsx" with:
+      | html       | <script src="https://unpkg.com/babel.js"></script> |
+      | javascript | console.log(<App />)                               |
+    When the snippet "Jsx" is open
+    Then the console shows "jsx" as "log"
 
-  @automated
   Scenario Outline: Capture console output
-    When the snippet produces <output>
-    Then the console shows it with level "<level>"
+    Given a snippet "Output" with:
+      | javascript | <code> |
+    When the snippet "Output" is open
+    Then the console shows '<text>' as "<level>"
 
     Examples:
-      | output                        | level |
-      | console.log                   | log   |
-      | console.info                  | info  |
-      | console.warn                  | warn  |
-      | console.error                 | error |
-      | an unhandled promise rejection | error |
+      | code                                  | text                             | level |
+      | console.log("a log")                  | a log                            | log   |
+      | console.info("an info")               | an info                          | info  |
+      | console.warn("a warning")             | a warning                        | warn  |
+      | console.error("an error")             | an error                         | error |
+      | Promise.reject(new Error("rejected")) | Unhandled promise rejection      | error |
+      | throw new Error("thrown")             | thrown                           | error |
+      | setTimeout(() => missing(), 0)        | missing is not defined           | error |
+      | console.log({ a: 1 })                 | "a": 1                           | log   |
+      | console.log(undefined)                | undefined                        | log   |
 
-  @manual
-  Scenario: Capture uncaught errors
-    When the snippet throws an error
-    Then the console shows it with level "error"
-
-  @manual
-  Scenario: Show values
-    When the snippet logs an object or undefined
-    Then objects are shown as JSON and undefined as "undefined"
-
-  @automated
-  Scenario: Filter and collapse the console
+  Scenario: Filter the console
+    Given a snippet "Output" with:
+      | javascript | console.log("plain");console.warn("careful") |
+    When the snippet "Output" is open
+    Then the console has 2 entries
     When I choose "warn"
-    Then only warnings are shown
-    When I toggle the console
-    Then its output is hidden
+    Then the console shows "careful" as "warn"
+    And the console does not show "plain"
 
-  @manual
+  Scenario: Collapse the console
+    Given the snippet "Alpha" is open
+    When I choose "Console Logger"
+    Then the console output is hidden
+
   Scenario: Clear the console
-    When I clear the console
-    Then it is empty
+    Given a snippet "Output" with:
+      | javascript | console.log("plain") |
+    When the snippet "Output" is open
+    Then the console has 1 entries
+    When I choose "Clear console"
+    Then the console has 0 entries
 
-  @automated
   Scenario: Limit console memory
-    When a snippet logs endlessly
-    Then only the newest 500 entries are kept
-    And each entry is limited to 10000 characters
+    Given a snippet "Flood" with:
+      | javascript | for (let i = 0; i < 600; i += 1) console.log("x".repeat(20000)) |
+    When the snippet "Flood" is open
+    Then the console has 500 entries
+    And no console entry is longer than 10000 characters
 
-  @manual
   Scenario: Resize editor and preview
-    When I drag the separator, also across the preview
-    Then the editor takes between 30 and 70 percent
-    And the arrow keys resize in steps of 2 percent
+    Given the snippet "Alpha" is open
+    Then the editor takes 50 percent
+    When I drag the separator across the preview
+    Then the editor takes 70 percent
+    When I focus the separator
+    And I press "ArrowLeft"
+    Then the editor takes 68 percent
+    When I press "ArrowRight"
+    And I press "ArrowRight"
+    Then the editor takes 70 percent

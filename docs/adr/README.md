@@ -14,7 +14,8 @@
 | [0010](0010-dependency-and-supply-chain-policy.md) | Dependency and Supply Chain Policy | 2026-12-02 |
 | [0011](0011-container-deployment.md) | Container Deployment | 2026-12-02 |
 | [0012](0012-verification-strategy.md) | Verification Strategy | 2026-12-02 |
+| [0013](0013-executable-specification.md) | Executable Specification | 2026-12-02 |
 
-All records are accepted. Dates state when a decision took effect. Records 0004 to 0006 were written later from code and history. The alternatives in 0001 and 0002 were also reconstructed later.
+All records are accepted; 0013 replaces a part of 0012. Dates state when a decision took effect. Records 0004 to 0006 were written later from code and history. The alternatives in 0001 and 0002 were also reconstructed later.
 
 To change a decision, add the next number and link both records. Do not delete or rewrite an accepted decision.

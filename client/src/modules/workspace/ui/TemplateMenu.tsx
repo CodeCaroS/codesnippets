@@ -90,13 +90,13 @@ export const TemplateMenu = ({
               role="menu"
               style={position}
             >
-              <button aria-label="Save Current as Template" onClick={() => choose(onSaveCurrent)} role="menuitem" type="button">
+              <button onClick={() => choose(onSaveCurrent)} role="menuitem" type="button">
                 <span>Save Current as Template</span>
                 <small>Store the active editor state as a reusable scaffold.</small>
               </button>
               {templates.map((template) => (
                 <div className="template-menu__entry" key={template.id} role="none">
-                  <button aria-label={template.name} onClick={() => choose(() => onSelect(template.id))} role="menuitem" type="button">
+                  <button onClick={() => choose(() => onSelect(template.id))} role="menuitem" type="button">
                     <span>{template.name}</span>
                     <small>{template.description}</small>
                   </button>

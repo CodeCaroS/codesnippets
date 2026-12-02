@@ -1,63 +1,100 @@
 Feature: Navigation and accessibility
 
-  @automated
   Scenario Outline: Open a page
     When I open "<address>"
-    Then <result> is shown
+    Then I see the heading "<heading>"
 
     Examples:
-      | address        | result               |
-      | /              | the workspace        |
-      | /settings      | the settings         |
-      | /agent-guide   | the agent guide      |
-      | /import-export | the settings         |
-      | /nowhere       | "Page not found"     |
+      | address        | heading                           |
+      | /              | Sandboxed Viewport                |
+      | /settings      | Preferences & Backups             |
+      | /agent-guide   | Personal AI OS Integration Guide  |
+      | /import-export | Preferences & Backups             |
+      | /nowhere       | Page not found                    |
 
-  @manual
+  Scenario: Return from an unknown page
+    When I open "/nowhere"
+    And I follow the link "Open workspace"
+    Then I see the heading "Sandboxed Viewport"
+
   Scenario: Open a snippet by link
-    When I open "/snippets/:id"
-    Then that snippet is opened
-    And the workspace entry is marked in the navigation
+    Given the library contains "Alpha, Beta"
+    When I open "/snippets/{id:Alpha}"
+    Then the snippet "Alpha" is shown
+    And the navigation marks "Workspace Playground"
 
-  @manual
   Scenario: An unexpected error
-    When a page fails to render
-    Then the error and a link to reload the workspace are shown
+    Given the page module "SettingsPage" cannot be loaded
+    When I open "/settings"
+    Then I see the alert "Something went wrong"
+    And I see "Reload workspace"
 
-  @manual
   Scenario: Use the agent guide
-    When I open the agent guide
-    Then endpoints, a system prompt and a cURL example are shown
-    And the prompt and the example can be copied
+    When I may use the clipboard
+    And I open "/agent-guide"
+    Then I see "/api/v1/health"
+    When I choose "Copy"
+    Then the clipboard contains "Use http://localhost:3001/api/v1 as the backend base URL."
+    And I see "Copied"
 
-  @manual
   Scenario: Keyboard operation
-    Then every control can be reached and used with the keyboard
-    And the focused control is visibly marked
+    Given the library contains "Alpha"
+    And the snippet "Alpha" is open
+    Then every control outside the editor is reachable with Tab and visibly focused
 
-  @manual
-  Scenario: Names and states
-    Then every control has an accessible name
-    And toggles announce whether they are pressed
-    And errors are announced as alerts
+  Scenario Outline: Accessible in both themes
+    Given the library contains "Alpha"
+    And the stored preference "theme" is '"<theme>"'
+    When I open "<address>"
+    Then the theme is "<theme>" with a <theme> background
+    And the page has no accessibility violations
 
-  @manual
+    Examples:
+      | address      | theme |
+      | /            | dark  |
+      | /            | light |
+      | /settings    | dark  |
+      | /settings    | light |
+      | /agent-guide | dark  |
+      | /agent-guide | light |
+
+  Scenario Outline: Accessible dialogs, menus and messages
+    Given the snippet "Alpha" is open
+    And the server rejects "POST" requests to "/snippets" with "Broken"
+    When I choose "<control>"
+    Then the page has no accessibility violations
+
+    Examples:
+      | control        |
+      | New Snippet    |
+      | Templates      |
+      | metadata.json  |
+      | Favorite Alpha |
+
   Scenario: Reduced motion
     Given the system asks for reduced motion
-    Then transitions are disabled
+    When the snippet "Alpha" is open
+    Then no element has a transition
 
-  @manual
   Scenario: Small screens
-    Given the window is 375 px wide
-    Then nothing requires horizontal page scrolling
+    Given the window is 375 by 812
+    When the snippet "Alpha" is open
+    Then the page needs no horizontal scrolling
     And library, editor, preview and console are stacked
 
-  @manual
   Scenario: Restricted browser storage
-    Given the browser denies local storage
-    Then the application works without stored preferences, templates and drafts
+    Given this browser denies local storage
+    When the snippet "Alpha" is open
+    And I replace the code with "works"
+    And I choose "Save"
+    Then the stored snippet "Alpha" has "works" as "html"
 
-  @automated
-  Scenario: Invalid server responses
-    When a response does not match the contract
-    Then it is rejected with an error
+  Scenario Outline: Invalid server responses
+    Given the server answers "/snippets" with '<body>'
+    When I open "/"
+    Then I see the alert "<message>"
+
+    Examples:
+      | body                                                  | message             |
+      | {"data":[{"id":"x"}],"total":1,"page":1,"pageSize":1} | an unexpected shape |
+      | not json                                              | not valid JSON      |

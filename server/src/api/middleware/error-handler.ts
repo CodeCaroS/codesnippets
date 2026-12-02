@@ -1,5 +1,4 @@
 import type { NextFunction, Request, Response } from 'express';
-import { z, ZodError } from 'zod';
 import { AppError } from '../../application/errors.js';
 import type { ApiErrorResponse } from '@codesnippets/shared';
 
@@ -23,18 +22,6 @@ export const errorHandler = (
         code: error.code,
         message: error.message,
         details: error.details ?? {},
-        requestId: response.locals.requestId,
-      },
-    });
-    return;
-  }
-
-  if (error instanceof ZodError) {
-    response.status(400).json({
-      error: {
-        code: 'VALIDATION_ERROR',
-        message: 'Request validation failed',
-        details: z.flattenError(error),
         requestId: response.locals.requestId,
       },
     });

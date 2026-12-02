@@ -1,66 +1,89 @@
 Feature: Configuration, storage and containers
 
-  @automated
-  Scenario: Safe defaults
-    Given no configuration
-    Then the server listens on 127.0.0.1:3001
-
-  @automated
-  Scenario Outline: Reject invalid configuration
-    When <variable> is <value>
-    Then the server does not start
+  Scenario Outline: Safe defaults
+    When the configuration is empty
+    Then the setting "<name>" is "<value>"
 
     Examples:
-      | variable               | value                                          |
-      | PORT                   | not a valid port                               |
-      | CODESNIPPETS_API_TOKEN | shorter than 24 characters                     |
-      | HOST                   | not loopback and not explicitly allowed        |
+      | name           | value     |
+      | host           | 127.0.0.1 |
+      | port           | 3001      |
+      | apiToken       | undefined |
+      | allowedHosts   |           |
+      | allowedOrigins | undefined |
 
-  @automated
+  Scenario: Lists in the configuration
+    When the configuration has:
+      | ALLOWED_HOSTS   | one, two                             |
+      | ALLOWED_ORIGINS | http://localhost:1,http://localhost:2 |
+    Then the setting "allowedHosts" is "one,two"
+    And the setting "allowedOrigins" is "http://localhost:1,http://localhost:2"
+
+  Scenario Outline: Reject invalid configuration
+    When the server starts with "<value>" as "<variable>"
+    Then it exits with an error about "<message>"
+
+    Examples:
+      | variable               | value       | message                     |
+      | PORT                   | abc         | PORT must be an integer     |
+      | PORT                   | 0           | PORT must be an integer     |
+      | PORT                   | 65536       | PORT must be an integer     |
+      | CODESNIPPETS_API_TOKEN | short       | at least 24 characters      |
+      | HOST                   | 0.0.0.0     | HOST must stay on loopback  |
+      | HOST                   | 192.168.1.1 | HOST must stay on loopback  |
+
   Scenario: Container network
-    Given ALLOW_NON_LOOPBACK_HOST is "true"
-    Then HOST may be 0.0.0.0
+    When the configuration has:
+      | HOST                    | 0.0.0.0 |
+      | ALLOW_NON_LOOPBACK_HOST | true    |
+    Then the setting "host" is "0.0.0.0"
 
-  @manual
-  Scenario: Warn about missing protection
-    Given the server listens beyond loopback without a token
-    Then it logs a warning at startup
+  Scenario: Forget old rate limit data
+    When a client was limited and its time window has passed
+    Then the client is accepted again
 
-  @manual
   Scenario: Prepare the database
-    When the server starts with a new database path
-    Then folders and tables are created
+    When the server starts with a database in a missing folder
+    Then the database exists and snippets can be listed
 
-  @manual
   Scenario: Upgrade an existing database
-    Given the database has no source URL column
-    When the server starts
-    Then the column is added and data is kept
+    Given an old database without source URLs contains "Old snippet"
+    When the server starts with that database
+    Then "Old snippet" is readable with an empty source URL
 
-  @manual
-  Scenario: Stop cleanly
-    When the server receives SIGINT or SIGTERM
-    Then it stops accepting requests and closes the database
-    And it exits after at most 5 seconds
+  @docker
+  Scenario: Warn about missing protection
+    Given the server container runs
+    Then its log contains "Listening beyond loopback without CODESNIPPETS_API_TOKEN"
 
-  @manual
+  @docker
   Scenario: Run without privileges
-    When the server container starts
-    Then the process runs as "node"
+    Given the server container runs
+    Then its process runs as user 1000
 
-  @manual
+  @docker
   Scenario: Take over an old volume
-    Given the volume belongs to root
-    When the server container starts
-    Then the data remains readable and writable
+    Given the server container uses a volume that belongs to root
+    Then a snippet can be stored and read
 
-  @manual
+  @docker
+  Scenario: Stop cleanly
+    Given the server container runs
+    When the container is stopped
+    Then it exits with code 0 within 10 seconds
+
+  @docker
   Scenario: Container health
-    Given the database is unavailable
-    Then the container becomes unhealthy
+    Given the API does not answer in the server container
+    Then the container becomes "unhealthy"
 
-  @manual
+  @docker
   Scenario: Client container
-    When I open the client container
-    Then pages are served for every application address
-    And "/api" is forwarded to "codesnippets-server"
+    Given the client and server containers run
+    Then the client serves the application at "/"
+    And the client serves the application at "/settings"
+    And the client serves the application at "/snippets/any"
+    And the client sends the header "Content-Security-Policy" with "frame-ancestors 'none'"
+    And the client sends the header "X-Content-Type-Options" with "nosniff"
+    And the browser shows the workspace of the container
+    And a snippet saved in the container browser is stored

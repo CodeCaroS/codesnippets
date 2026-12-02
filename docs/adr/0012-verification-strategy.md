@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Its decision not to execute the specification is superseded by [ADR 0013](0013-executable-specification.md).
 
 ## Date
 

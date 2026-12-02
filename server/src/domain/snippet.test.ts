@@ -22,6 +22,21 @@ describe('snippet domain helpers', () => {
     expect(normalizeSnippetTags([' React ', 'react', 'TypeScript', ''])).toEqual(['react', 'typescript']);
   });
 
+  it('sorts tags', () => {
+    expect(normalizeSnippetTags(['c', 'a', 'b'])).toEqual(['a', 'b', 'c']);
+  });
+
+  it('keeps everything that is not updated', () => {
+    const full = { ...baseSnippet, favorite: true, archived: true, sourceUrl: 'https://example.com' };
+    expect(applySnippetUpdate(full, {})).toEqual({ ...full, updatedAt: expect.any(Date) });
+    expect(applySnippetUpdate(full, { sourceUrl: ' https://other.example ' }).sourceUrl).toBe('https://other.example');
+  });
+
+  it('never repeats or reverses a timestamp', () => {
+    const future = new Date(Date.now() + 60_000);
+    expect(applySnippetUpdate({ ...baseSnippet, updatedAt: future }, {}).updatedAt.getTime()).toBe(future.getTime() + 1);
+  });
+
   it('applies snippet updates immutably', () => {
     const updated = applySnippetUpdate(baseSnippet, { title: 'Updated', tags: ['CSS', 'css'] });
 

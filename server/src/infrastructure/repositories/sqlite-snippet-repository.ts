@@ -76,7 +76,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
         entity.id,
         entity.title,
         entity.description,
-        entity.sourceUrl.trim(),
+        entity.sourceUrl,
         entity.html,
         entity.css,
         entity.javascript,
@@ -101,8 +101,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       const row = this.db.prepare('SELECT * FROM snippets WHERE id = ?').get(id) as SnippetRow | undefined;
       if (!row) return { status: 'not-found' };
 
-      const [existing] = this.mapRows([row]);
-      if (!existing) return { status: 'not-found' };
+      const existing = this.mapRows([row])[0] as Snippet;
       if (expectedUpdatedAt && existing.updatedAt.toISOString() !== expectedUpdatedAt) {
         return { status: 'conflict', snippet: existing };
       }
@@ -116,7 +115,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       ).run(
         updated.title,
         updated.description,
-        updated.sourceUrl.trim(),
+        updated.sourceUrl,
         updated.html,
         updated.css,
         updated.javascript,

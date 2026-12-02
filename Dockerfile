@@ -4,6 +4,7 @@ COPY .npmrc package*.json tsconfig.base.json ./
 COPY shared/package*.json shared/
 COPY server/package*.json server/
 COPY client/package*.json client/
+COPY e2e/package*.json e2e/
 
 FROM manifests AS build
 RUN npm ci

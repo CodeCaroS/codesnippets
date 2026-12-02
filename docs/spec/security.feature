@@ -1,19 +1,34 @@
 Feature: Security boundaries
 
-  @automated
-  Scenario: Reject unknown hosts
-    When a request has a Host that is not allowed
-    Then the status is 403
+  Scenario Outline: Check the host
+    Given the API also accepts the host "codesnippets-server"
+    And a snippet "Secret"
+    And the next request has the header "Host" with "<host>"
+    When I send "GET" "/export"
+    Then the status is <status>
 
-  @automated
-  Scenario: Allow configured hosts
-    Given the host is listed in ALLOWED_HOSTS
-    Then the request is accepted
+    Examples:
+      | host                     | status |
+      | localhost:3001           | 200    |
+      | 127.0.0.1                | 200    |
+      | [::1]:3001               | 200    |
+      | codesnippets-server:3001 | 200    |
+      | attacker.example:3001    | 403    |
+      | localhost.evil.example   | 403    |
 
-  @automated
+  Scenario: Reject unknown hosts without data
+    Given a snippet "Secret"
+    And the next request has the header "Host" with "attacker.example"
+    When I send "GET" "/export"
+    Then the error code is "FORBIDDEN"
+    And the response text does not contain "Secret"
+
   Scenario Outline: Reject foreign origins
-    When a state change comes from "<origin>"
-    Then the status is 403 and nothing changes
+    Given a snippet "Alpha"
+    And the next request has the header "Origin" with "<origin>"
+    When I send "POST" "/snippets/{id:Alpha}/archive"
+    Then the status is 403
+    And the stored snippet "Alpha" has "false" as "archived"
 
     Examples:
       | origin                   |
@@ -21,86 +36,203 @@ Feature: Security boundaries
       | http://localhost:9999    |
       | null                     |
 
-  @automated
-  Scenario: Accept allowed origins
-    When a request is same-origin or its origin is listed in ALLOWED_ORIGINS
-    Then it is accepted
-
-  @automated
-  Scenario: Reject cross-site requests without origin
-    When a browser sends "Sec-Fetch-Site: cross-site" without Origin
-    Then the status is 403
-
-  @automated
-  Scenario: Require the token
-    Given a token is configured
-    When a data route is called without it
-    Then the status is 401
-
-  @automated
-  Scenario: Public routes
-    Given a token is configured
-    Then health can be read without it
-
-  @manual
-  Scenario: Other public routes
-    Given a token is configured
-    Then capabilities and docs can be read without it
-
-  @automated
-  Scenario: Authenticate before parsing
-    Given a token is configured
-    When an unauthenticated request has a malformed body
-    Then the status is 401
-
-  @automated
-  Scenario Outline: Reject unusable bodies
-    When a body is <problem>
-    Then the status is <status> and the code is "<code>"
+  Scenario Outline: Accept allowed origins
+    Given the API is running
+    And the next request has the header "Origin" with "<origin>"
+    When I send "GET" "/snippets"
+    Then the status is 200
+    And the response header "Access-Control-Allow-Origin" is "<origin>"
 
     Examples:
-      | problem        | status | code              |
-      | malformed JSON | 400    | BAD_REQUEST       |
-      | over 1 MB      | 413    | PAYLOAD_TOO_LARGE |
+      | origin                |
+      | http://localhost:5173 |
+      | http://127.0.0.1:5173 |
 
-  @automated
+  Scenario: Accept a configured origin
+    Given the API accepts the origin "http://localhost:8080"
+    And the next request has the header "Origin" with "http://localhost:8080"
+    When I send "GET" "/snippets"
+    Then the status is 200
+
+  Scenario: A configured origin replaces the defaults
+    Given the API accepts the origin "http://localhost:8080"
+    And the next request has the header "Origin" with "http://localhost:5173"
+    When I send "GET" "/snippets"
+    Then the status is 403
+
+  Scenario: Accept the same origin
+    Given the API is running
+    And the next request has the header "Host" with "localhost:8080"
+    And the next request has the header "Origin" with "http://localhost:8080"
+    When I send "GET" "/snippets"
+    Then the status is 200
+
+  Scenario Outline: Cross-site requests without origin
+    Given the API is running
+    And the next request has the header "Sec-Fetch-Site" with "<site>"
+    When I send "GET" "/export"
+    Then the status is <status>
+
+    Examples:
+      | site        | status |
+      | cross-site  | 403    |
+      | same-origin | 200    |
+      | none        | 200    |
+
+  Scenario Outline: Require the token
+    Given the API is running with the token "codesnippets-test-token-1"
+    And the next request has the header "Authorization" with "<header>"
+    When I send "<method>" "<path>"
+    Then the status is 401
+    And the error code is "UNAUTHORIZED"
+
+    Examples:
+      | method | path        | header                           |
+      | GET    | /snippets   |                                  |
+      | GET    | /snippets   | Bearer wrong                     |
+      | GET    | /snippets   | codesnippets-test-token-1        |
+      | GET    | /snippets/x | Bearer codesnippets-test-token-2 |
+      | POST   | /snippets   |                                  |
+      | PATCH  | /snippets/x |                                  |
+      | DELETE | /snippets/x |                                  |
+      | POST   | /search     |                                  |
+      | GET    | /tags       |                                  |
+      | GET    | /categories |                                  |
+      | GET    | /export     |                                  |
+      | POST   | /import     |                                  |
+      | POST   | /run        |                                  |
+
+  Scenario: Accept the token
+    Given the API is running with the token "codesnippets-test-token-1"
+    And the next request has the header "Authorization" with "Bearer codesnippets-test-token-1"
+    When I send "GET" "/snippets"
+    Then the status is 200
+
+  Scenario Outline: Public routes
+    Given the API is running with the token "codesnippets-test-token-1"
+    When I send "GET" "<path>"
+    Then the status is 200
+
+    Examples:
+      | path          |
+      | /health       |
+      | /capabilities |
+      | /docs         |
+
+  Scenario: Authenticate before parsing
+    Given the API is running with the token "codesnippets-test-token-1"
+    When I send "POST" "/import" with:
+      """
+      {"broken":
+      """
+    Then the status is 401
+
+  Scenario: Reject malformed JSON
+    Given the API is running
+    When I send "POST" "/snippets" with:
+      """
+      {"title":
+      """
+    Then the status is 400
+    And the error code is "BAD_REQUEST"
+
+  Scenario: Reject large bodies
+    Given the API is running
+    When I create a snippet with 1100000 bytes of HTML
+    Then the status is 413
+    And the error code is "PAYLOAD_TOO_LARGE"
+    And the library is ""
+
   Scenario: Limit request rate
-    When a client exceeds 120 requests per minute
-    Then the status is 429 with Retry-After
-    And every response carries rate limit headers
+    Given the API allows 2 requests per 60000 ms
+    When I send "GET" "/health"
+    Then the response header "RateLimit-Limit" is "2"
+    And the response header "RateLimit-Remaining" is "1"
+    When I send "GET" "/health"
+    Then the response header "RateLimit-Remaining" is "0"
+    When I send "GET" "/health"
+    Then the status is 429
+    And the error code is "RATE_LIMITED"
+    And the response header "Retry-After" is present
 
-  @manual
-  Scenario: Forget old rate limit data
-    When the time window has passed
-    Then its data is removed
+  Scenario: Default request rate
+    Given the API uses its default rate limit
+    When I send "GET" "/health"
+    Then the response header "RateLimit-Limit" is "120"
+    And the response header "RateLimit-Reset" is "60"
 
-  @manual
-  Scenario: Security headers
-    Then API responses carry the Helmet headers
-    And client pages cannot be framed
+  Scenario: Accept a client after its time window
+    Given the API allows 1 requests per 300 ms
+    When I send "GET" "/health"
+    And I send "GET" "/health"
+    Then the status is 429
+    When I wait 400 ms
+    And I send "GET" "/health"
+    Then the status is 200
 
-  @manual
-  Scenario: Isolate snippet code
-    When a snippet runs
-    Then it has an opaque origin
-    And it cannot read application data or storage
+  Scenario Outline: Security headers
+    Given the API is running
+    When I send "GET" "/health"
+    Then the response header "<header>" contains "<value>"
 
-  @automated
-  Scenario: Restrict preview resources
-    Then the preview policy allows only "https:" connections
-    And frames, forms and base URL changes are blocked
+    Examples:
+      | header                       | value               |
+      | Content-Security-Policy      | default-src 'self'  |
+      | X-Content-Type-Options       | nosniff             |
+      | X-Frame-Options              | SAMEORIGIN          |
+      | Cross-Origin-Resource-Policy | same-origin         |
+      | Referrer-Policy              | no-referrer         |
 
-  @manual
+  Scenario Outline: Isolate snippet code
+    Given a snippet "Spy" with:
+      | javascript | try { <access>; console.log("reached") } catch (error) { console.log("denied " + error.name) } |
+    When the snippet "Spy" is open
+    Then the console shows "denied SecurityError" as "log"
+
+    Examples:
+      | access                  |
+      | parent.document.body    |
+      | localStorage.length     |
+      | document.cookie.length  |
+      | parent.location.href    |
+
   Scenario: Block local services
-    When a snippet calls "http://127.0.0.1"
-    Then the browser blocks the request
+    Given a snippet "Probe" with:
+      | javascript | fetch("http://127.0.0.1:9/probe").then(() => console.log("reached"), () => console.log("blocked")) |
+    When the snippet "Probe" is open
+    Then the console shows "blocked" as "log"
+    And the API received no request from the preview
 
-  @automated
-  Scenario: Code cannot leave its container
-    When code contains "</script>", "<!--<script>" or "</style>"
-    Then the preview document keeps its structure
+  Scenario: Block calls to the own API
+    Given the snippet "Alpha" is open
+    When I choose "script.js"
+    And I replace the code with "fetch(document.referrer + '/api/v1/probe').then(() => console.log('reached'), () => console.log('blocked'))"
+    Then the console shows "blocked" as "log"
+    And the API received no request from the preview
 
-  @automated
-  Scenario: Safe source URLs
-    When a source URL is not http or https
-    Then it is rejected
+  Scenario Outline: Restrict preview resources
+    Given the API is running
+    When I request a preview with:
+      | html | <p>x</p> |
+    Then the response text contains "<rule>"
+
+    Examples:
+      | rule                |
+      | default-src 'none'  |
+      | connect-src https:; |
+      | base-uri 'none'     |
+      | form-action 'none'  |
+
+  Scenario Outline: Code cannot leave its container
+    Given a snippet "Escape" with:
+      | <part> | <code> |
+      | html   | <p>intact</p> |
+    When the snippet "Escape" is open
+    Then the preview shows "intact"
+    And the preview does not show "escaped"
+
+    Examples:
+      | part       | code                                                     |
+      | javascript | const a = "</script><b>escaped</b>"                      |
+      | javascript | const a = "<!--<script>escaped"                          |
+      | css        | a::after { content: "</style><b>escaped</b>"; }          |

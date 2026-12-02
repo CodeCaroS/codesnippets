@@ -5,20 +5,38 @@
   "workspaces": [
     "client",
     "server",
-    "shared"
+    "shared",
+    "e2e"
   ],
   "scripts": {
     "dev": "concurrently \"npm run dev --workspace=server\" \"npm run dev --workspace=client\"",
     "build": "npm run build --workspace=shared && npm run build --workspace=server && npm run build --workspace=client",
-    "test": "npm run test --workspace=server && npm run test --workspace=client",
-    "check": "npm run lint --workspace=server && npm run lint --workspace=client && npm run test && npm run build",
+    "lint": "npm run lint --workspace=server && npm run lint --workspace=client && npm run lint --workspace=e2e",
+    "test": "vitest run",
+    "check": "npm run build && npm run lint && vitest run --coverage",
+    "spec": "npm run build && npm run spec --workspace=e2e",
+    "test:mutation": "stryker run",
+    "verify": "npm run check && npm run spec && npm run test:mutation && npm run audit",
     "audit": "npm audit --audit-level=high"
   },
   "devDependencies": {
+    "@playwright/test": "1.62.1",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
+    "@vitest/coverage-v8": "^5.1.2",
     "concurrently": "^10.1.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=22.22.0"
+  },
+  "overrides": {
+    "@stryker-mutator/core": {
+      "minimatch": "^11.0.8"
+    },
+    "typed-rest-client": {
+      "qs": "^6.16.1"
+    }
   }
 }

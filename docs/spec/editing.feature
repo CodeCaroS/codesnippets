@@ -2,158 +2,235 @@ Feature: Editing snippets
   Edits are never lost or silently overwritten.
 
   Background:
-    Given a snippet is open
+    Given the snippet "Alpha" is open
 
-  @automated
-  Scenario Outline: Edit each part
-    When I choose the tab "<tab>"
-    Then I can edit the <part>
+  Scenario Outline: Edit code
+    When I choose "<tab>"
+    And I replace the code with "<code>"
+    And I choose "Save"
+    Then the stored snippet "Alpha" has "<code>" as "<field>"
 
     Examples:
-      | tab           | part                                                         |
-      | index.html    | HTML                                                         |
-      | styles.css    | CSS                                                          |
-      | script.js     | JavaScript                                                   |
-      | metadata.json | title, category, tags, description, source URL and favorite  |
+      | tab        | field      | code         |
+      | index.html | html       | <b>new</b>   |
+      | styles.css | css        | b { top: 0 } |
+      | script.js  | javascript | let a = 1;   |
 
-  @automated
+  Scenario Outline: Edit metadata
+    When I choose "metadata.json"
+    And I enter "<text>" into "<label>"
+    And I choose "Save"
+    Then the stored snippet "Alpha" has "<stored>" as "<field>"
+
+    Examples:
+      | label                                      | field       | text                | stored              |
+      | Snippet Title                              | title       | Renamed             | Renamed             |
+      | Category Folder                            | category    | Tools               | Tools               |
+      | Tags (comma separated)                     | tags        | Beta, alpha         | alpha,beta          |
+      | Project Description / Agent Prompt Context | description | Explains            | Explains            |
+      | Source / Inspiration URL                   | sourceUrl   | https://example.com | https://example.com |
+
+  Scenario: Edit the favorite state
+    When I choose "metadata.json"
+    And I switch "Favorite" on
+    And I choose "Save"
+    Then the stored snippet "Alpha" has "true" as "favorite"
+
   Scenario: Saved and unsaved state
-    When I change the snippet
-    Then "UNSAVED" is shown
-    When the change is saved
-    Then "SAVED" is shown
+    Then I see "SAVED"
+    When I replace the code with "changed"
+    Then I see "UNSAVED"
+    When I choose "Save"
+    Then I see "SAVED"
 
-  @automated
-  Scenario: Save with the button
-    When I change the snippet and choose "Save"
-    Then the change is sent with the version tag of the edited version
+  Scenario: Save sends the version tag
+    Given the snippet "Alpha" gets "other" as "description" elsewhere
+    When I replace the code with "mine"
+    And I choose "Save"
+    Then I see the alert "This snippet changed elsewhere since you opened it."
+    And the stored snippet "Alpha" has "<p>one</p>" as "html"
 
-  @manual
   Scenario Outline: Save with the keyboard
-    When I press "<keys>"
-    Then the snippet is saved and the browser dialog does not open
+    When I replace the code with "by key"
+    And I press "<keys>"
+    Then the stored snippet "Alpha" has "by key" as "html"
+    And I see "SAVED"
 
     Examples:
-      | keys   |
-      | Ctrl+S |
-      | Cmd+S  |
+      | keys      |
+      | Control+s |
+      | Meta+s    |
 
-  @manual
   Scenario: Nothing to save
-    Given nothing is unsaved
-    When I press "Ctrl+S"
-    Then no request is sent
+    When I press "Control+s"
+    Then the server received 0 "PATCH" requests to "/snippets"
 
-  @manual
   Scenario: A title is required
-    When I clear the title and save
-    Then "Not saved: a title is required." is shown
+    When I choose "metadata.json"
+    And I enter "  " into "Snippet Title"
+    And I choose "Save"
+    Then I see the alert "Not saved: a title is required."
+    And the server received 0 "PATCH" requests to "/snippets"
 
-  @manual
   Scenario: Clear the source URL
-    Given the snippet has a source URL
-    When I clear it and save
-    Then the snippet has no source URL
+    When I choose "metadata.json"
+    And I enter "https://example.com" into "Source / Inspiration URL"
+    And I choose "Save"
+    Then the stored snippet "Alpha" has "https://example.com" as "sourceUrl"
+    When I enter "" into "Source / Inspiration URL"
+    And I choose "Save"
+    Then the stored snippet "Alpha" has "" as "sourceUrl"
 
-  @automated
   Scenario: A save fails
-    When the server rejects a save
-    Then the reason is shown
-    And my edits remain
+    Given the server rejects "PATCH" requests to "/snippets" with "Database is locked"
+    When I replace the code with "mine"
+    And I choose "Save"
+    Then I see the alert "Not saved: Database is locked"
+    And the code is "mine"
+    And I see "UNSAVED"
 
-  @automated
   Scenario: Text typed during a save
-    Given a save is running
-    When I keep typing and the save succeeds
-    Then the later text remains and is unsaved
+    Given the answer to the next "PATCH" request to "/snippets" is held back
+    When I replace the code with "first"
+    And I press "Control+s"
+    Then the stored snippet "Alpha" has "first" as "html"
+    When I replace the code with "second"
+    And the held answer arrives
+    Then the code is "second"
+    And I see "UNSAVED"
+    When I choose "Save"
+    Then the stored snippet "Alpha" has "second" as "html"
 
-  @manual
   Scenario Outline: Automatic save
-    Given automatic save is set to <seconds> seconds
-    When I stop typing for <seconds> seconds
-    Then the snippet is saved
+    When I select "<option>" in "Autosave"
+    And I replace the code with "automatic"
+    Then the stored snippet "Alpha" has "automatic" as "html"
+    And I see "SAVED"
 
     Examples:
-      | seconds |
-      | 1       |
-      | 2       |
-      | 5       |
-      | 10      |
+      | option |
+      | 1s     |
+      | 2s     |
+      | 5s     |
+      | 10s    |
 
-  @manual
   Scenario: Manual save only
-    Given automatic save is set to "Manual"
-    When I stop typing
-    Then nothing is saved automatically
+    When I select "Manual" in "Autosave"
+    And I replace the code with "manual"
+    And I wait 2500 ms
+    Then the server received 0 "PATCH" requests to "/snippets"
+    And I see "UNSAVED"
 
-  @manual
   Scenario: Automatic save does not loop on errors
-    Given an automatic save failed
-    When I do not edit further
-    Then it is not repeated
+    Given the server rejects "PATCH" requests to "/snippets" with "Broken"
+    When I select "1s" in "Autosave"
+    And I replace the code with "fails"
+    Then I see the alert "Not saved: Broken"
+    When I choose "Dismiss"
+    And I wait 3000 ms
+    Then no alert is shown
 
-  @automated
   Scenario: Drafts survive switching snippets
-    Given I have unsaved edits
-    When I open another snippet and return
-    Then my edits are restored as unsaved
+    Given the library contains "Beta"
+    And I return to the window
+    When I replace the code with "draft"
+    And I select the snippet "Beta"
+    Then the code is "<p>Beta</p>"
+    When I select the snippet "Alpha"
+    Then the code is "draft"
+    And I see "UNSAVED"
 
-  @manual
-  Scenario: Drafts survive leaving and reloading the page
-    Given I have unsaved edits
-    When I open the settings or reload the page and return
-    Then my edits are restored as unsaved
+  Scenario: Drafts survive leaving the page
+    When I replace the code with "draft"
+    And I follow the link "Preferences & Backups"
+    Then I see the heading "Preferences & Backups"
+    When I follow the link "Workspace Playground"
+    Then the code is "draft"
+    And I see "UNSAVED"
 
-  @manual
+  Scenario: Drafts survive reloading
+    When I replace the code with "draft"
+    And I reload the page
+    Then the code is "draft"
+    And I see "UNSAVED"
+
   Scenario: A damaged draft is ignored
-    Given the stored draft is invalid
-    When I open the snippet
-    Then the server version is shown
+    Given this browser stores '{"base":{},"draft":"broken"}' as "codesnippets:draft:{id:Alpha}"
+    When I reload the page
+    Then the code is "<p>one</p>"
+    And I see "SAVED"
 
-  @manual
   Scenario: Discard edits
-    Given I have unsaved edits
-    When I choose "Discard" and confirm
-    Then the last known server version is shown
+    When I replace the code with "draft"
+    And I accept the next question
+    And I choose "Discard"
+    Then the question was "Discard your unsaved changes?"
+    And the code is "<p>one</p>"
+    And I see "SAVED"
 
-  @automated
+  Scenario: Keep edits instead of discarding
+    When I replace the code with "draft"
+    And I reject the next question
+    And I choose "Discard"
+    Then the code is "draft"
+
   Scenario: Adopt changes made elsewhere
-    Given nothing is unsaved
-    When a newer server version is loaded
-    Then it is shown
+    Given the snippet "Alpha" gets "<p>theirs</p>" as "html" elsewhere
+    When I return to the window
+    Then the code is "<p>theirs</p>"
+    And the preview shows "theirs"
+    And I see "SAVED"
 
-  @automated
   Scenario: Detect a conflict
-    Given I have unsaved edits
-    When the content changed elsewhere
-    Then my edits remain
-    And I can choose "Load latest" or "Overwrite with mine"
-    And normal saving is disabled
+    When I replace the code with "mine"
+    And the snippet "Alpha" gets "<p>theirs</p>" as "html" elsewhere
+    And I return to the window
+    Then I see the alert "This snippet changed elsewhere since you opened it."
+    And the code is "mine"
+    And the button "Load latest" is enabled
+    And the button "Overwrite with mine" is enabled
+    And the button "Save" is disabled
 
-  @automated
   Scenario: Overwrite with mine
-    Given a conflict is shown
-    When I choose "Overwrite with mine"
-    Then my version is saved with the version tag of the latest version
+    When I replace the code with "mine"
+    And the snippet "Alpha" gets "<p>theirs</p>" as "html" elsewhere
+    And I choose "Save"
+    And I choose "Overwrite with mine"
+    Then the stored snippet "Alpha" has "mine" as "html"
+    And I see "SAVED"
+    And no alert is shown
 
-  @manual
   Scenario: Load latest
-    Given a conflict is shown
-    When I choose "Load latest"
-    Then the server version replaces my edits
+    When I replace the code with "mine"
+    And the snippet "Alpha" gets "<p>theirs</p>" as "html" elsewhere
+    And I choose "Save"
+    And I choose "Load latest"
+    Then the code is "<p>theirs</p>"
+    And I see "SAVED"
+    And the stored snippet "Alpha" has "<p>theirs</p>" as "html"
 
-  @automated
   Scenario: Favorite changes do not cause a conflict
-    Given I have unsaved edits
-    When only the favorite state changed elsewhere
-    Then my edits are kept and no conflict is shown
+    When I replace the code with "mine"
+    And the snippet "Alpha" gets "true" as "favorite" elsewhere
+    And I return to the window
+    Then the button "Favorite Alpha" is pressed
+    And no alert is shown
+    When I choose "Save"
+    Then the stored snippet "Alpha" has "mine" as "html"
+    And the stored snippet "Alpha" has "true" as "favorite"
 
-  @automated
   Scenario: Late responses
-    When a response older than the edited version arrives
-    Then it is ignored
+    Given the answer to the next "GET" request to "/snippets/{id:Alpha}" is held back
+    When I return to the window
+    And I replace the code with "newer"
+    And I choose "Save"
+    Then I see "SAVED"
+    When the held answer arrives
+    Then the code is "newer"
+    And I see "SAVED"
 
-  @manual
   Scenario: Unavailable snippet
-    When I open the address of a deleted snippet
-    Then the error and "Back to library" are shown
+    When I open "/snippets/missing"
+    Then I see the alert "Snippet not found"
+    When I choose "Back to library"
+    Then the snippet "Alpha" is shown

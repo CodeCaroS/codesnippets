@@ -1,6 +1,6 @@
 # Behavior Specification
 
-English Gherkin describing the observable behavior of CodeSnippets.
+English Gherkin describing the observable behavior of CodeSnippets. Every scenario is executed.
 
 | File | Scope |
 | --- | --- |
@@ -16,10 +16,16 @@ English Gherkin describing the observable behavior of CodeSnippets.
 | [security.feature](security.feature) | Trust boundaries |
 | [operations.feature](operations.feature) | Configuration, storage and containers |
 
-## Tags
+## Execution
 
-- `@automated`: an existing test asserts the core of the scenario.
-- `@manual`: no automated test; check by hand.
-- `@op-<operationId>`: covers an operation of the OpenAPI document. `npm test` fails if an operation has no scenario.
+`npm run spec` builds the application and runs every scenario and every example row. Each one gets its own server, database and browser page. Scenarios tagged `@docker` build and start the real containers.
 
-The scenarios are not executed (see [ADR 0012](../adr/0012-verification-strategy.md)). Coverage of API operations is checked mechanically; coverage of screens and operations is a reviewed inventory.
+- A step without a definition stops the run.
+- A reporter counts the cases in these files independently. A skipped, filtered, retried or failed case fails the run.
+- `npm test` also runs all scenarios that use only API steps, directly against the server sources.
+- `npm run test:mutation` plants faults in the code and fails if too many stay unnoticed.
+- `@op-<operationId>` links a scenario to an OpenAPI operation; an operation without a scenario fails `npm test`.
+
+Run a part while developing: `SPEC_PARTIAL=true npx playwright test --grep "Discard edits"` in `e2e` after `npx bddgen`.
+
+See [ADR 0013](../adr/0013-executable-specification.md).

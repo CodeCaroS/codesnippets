@@ -53,7 +53,7 @@ export type SnippetSearchQuery = {
 export type SnippetPageRequest = { limit: number; offset: number };
 export type SnippetPage = { snippets: Snippet[]; total: number };
 
-export const normalizeSnippetTags = (tags: string[] = []): string[] => {
+export const normalizeSnippetTags = (tags: string[]): string[] => {
   const normalized = tags
     .map((tag) => tag.trim())
     .filter(Boolean)
@@ -72,8 +72,8 @@ export const applySnippetUpdate = (snippet: Snippet, command: UpdateSnippetComma
   javascript: command.javascript ?? snippet.javascript,
   tags: command.tags ? normalizeSnippetTags(command.tags) : snippet.tags,
   category: command.category ?? snippet.category,
-  favorite: command.favorite !== undefined ? command.favorite : snippet.favorite,
-  archived: command.archived !== undefined ? command.archived : snippet.archived,
+  favorite: command.favorite ?? snippet.favorite,
+  archived: command.archived ?? snippet.archived,
   // Strictly increasing, so two updates within one millisecond never share an ETag.
   updatedAt: new Date(Math.max(Date.now(), snippet.updatedAt.getTime() + 1)),
 });

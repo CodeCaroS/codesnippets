@@ -11,3 +11,8 @@ coverage/
 *.tsbuildinfo
 dev-server.log
 .agent-bug.md
+.stryker-tmp/
+reports/
+e2e/.features-gen/
+e2e/playwright-report/
+test-results/

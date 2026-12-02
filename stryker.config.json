@@ -1,0 +1,43 @@
+{
+  "testRunner": "vitest",
+  "plugins": [
+    "@stryker-mutator/vitest-runner"
+  ],
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
+  "mutate": [
+    "shared/src/index.ts",
+    "server/src/{domain,application,config}/**/*.ts",
+    "server/src/api/{middleware,serializers}/**/*.ts",
+    "server/src/api/{etag,schemas}.ts",
+    "server/src/infrastructure/{preview,repositories}/**/*.ts",
+    "client/src/modules/{runner,workspace,settings}/domain/**/*.ts",
+    "client/src/modules/{workspace,settings}/infrastructure/**/*.ts",
+    "client/src/modules/snippets/api/**/*.ts",
+    "!**/*.test.ts",
+    "!client/src/modules/workspace/domain/snippet-templates.ts"
+  ],
+  "ignorePatterns": [
+    "**/dist",
+    "server/server",
+    "e2e/.features-gen",
+    "e2e/test-results",
+    "e2e/playwright-report",
+    "docs/assets"
+  ],
+  "reporters": [
+    "clear-text",
+    "progress-append-only"
+  ],
+  "clearTextReporter": {
+    "allowColor": false,
+    "logTests": false
+  },
+  "tempDirName": ".stryker-tmp",
+  "thresholds": {
+    "high": 98,
+    "low": 96,
+    "break": 96
+  }
+}

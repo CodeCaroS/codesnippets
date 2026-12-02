@@ -1,78 +1,221 @@
 Feature: Search, collections, backup and preview API
   All paths are relative to "/api/v1".
 
-  @automated @op-searchSnippets
-  Scenario: Search text with pages
-    When I POST a text, a page and a page size to "/search"
-    Then that page of matches and the total are returned
+  Background:
+    Given the API is running
 
-  @automated @op-searchSnippets
-  Scenario: Search is literal
-    When I search for "%"
-    Then only snippets containing "%" are returned
+  @op-searchSnippets
+  Scenario Outline: Search text in every field
+    Given a snippet "Other"
+    And a snippet "<title>" with:
+      | <field> | <value> |
+    When I send "POST" "/search" with:
+      """
+      {"text":"NEEDLE"}
+      """
+    Then the response lists "<title>"
 
-  @automated @op-searchSnippets
-  Scenario: Combine search and filters
-    When I search for a text in archived snippets
-    Then only matches of both are returned
+    Examples:
+      | title     | field       | value                  |
+      | My needle | description | text                   |
+      | Target    | description | a needle               |
+      | Target    | sourceUrl   | https://needle.example |
+      | Target    | html        | <p>needle</p>          |
+      | Target    | css         | .needle {}             |
+      | Target    | javascript  | const needle = 1;      |
 
-  @manual @op-searchSnippets
-  Scenario: Reject long search text
-    When the text is longer than 500 characters
+  @op-searchSnippets
+  Scenario: Search with pages
+    Given a snippet "Alpha"
+    And a snippet "Beta"
+    And a snippet "Gamma"
+    When I send "POST" "/search" with:
+      """
+      {"text":"a","page":2,"pageSize":1,"sort":"title","direction":"asc"}
+      """
+    Then the response lists "Beta"
+    And the response field "total" is "3"
+
+  @op-searchSnippets
+  Scenario Outline: Search is literal
+    Given a snippet "<title>"
+    And a snippet "Other"
+    When I send "POST" "/search" with:
+      """
+      {"text":"<text>"}
+      """
+    Then the response lists "<title>"
+
+    Examples:
+      | title      | text |
+      | 100% width | %    |
+      | snake_case | _    |
+
+  @op-searchSnippets
+  Scenario Outline: Combine search and filters
+    Given a snippet "Alpha" with:
+      | category | UI      |
+      | tags     | ["one"] |
+      | favorite | true    |
+    And a snippet "Alpine" with:
+      | category | API     |
+      | archived | true    |
+    When I send "POST" "/search" with:
+      """
+      {"text":"alp",<filter>}
+      """
+    Then the response lists "<title>"
+
+    Examples:
+      | filter           | title  |
+      | "archived":true  | Alpine |
+      | "favorite":true  | Alpha  |
+      | "category":"API" | Alpine |
+      | "tags":["one"]   | Alpha  |
+
+  @op-searchSnippets
+  Scenario Outline: Reject unusable searches
+    When I send "POST" "/search" with:
+      """
+      <body>
+      """
     Then the status is 400
 
-  @automated @op-listTags
+    Examples:
+      | body             |
+      | {"page":0}       |
+      | {"page":1000001} |
+      | {"pageSize":101} |
+      | {"sort":"color"} |
+      | []               |
+
+  @op-searchSnippets
+  Scenario Outline: Limit the search text
+    When I search for <count> characters
+    Then the status is <status>
+
+    Examples:
+      | count | status |
+      | 500   | 200    |
+      | 501   | 400    |
+
+  @op-listTags
   Scenario: List tags
-    When I GET "/tags"
-    Then every used tag is returned by name
+    Given a snippet "Alpha" with:
+      | tags | ["two","one"] |
+    When I send "GET" "/tags"
+    Then the response lists "one, two"
+    And the response field "total" is "2"
 
-  @manual @op-listTags
+  @op-listTags
   Scenario: Unused tags disappear
-    When the last snippet with a tag is deleted or changed
-    Then the tag is no longer listed
+    Given a snippet "Alpha" with:
+      | tags | ["one"] |
+    And a snippet "Beta" with:
+      | tags | ["two"] |
+    When I send "DELETE" "/snippets/{id:Alpha}"
+    And I send "PATCH" "/snippets/{id:Beta}" with:
+      """
+      {"tags":["three"]}
+      """
+    And I send "GET" "/tags"
+    Then the response lists "three"
 
-  @automated @op-listCategories
+  @op-listCategories
   Scenario: List categories
-    When I GET "/categories"
-    Then every category that is not empty is returned once
+    Given a snippet "Alpha" with:
+      | category | UI |
+    And a snippet "Beta" with:
+      | category | API |
+    And a snippet "Gamma" with:
+      | category | UI |
+    And a snippet "Delta"
+    When I send "GET" "/categories"
+    Then the response lists "API, UI"
 
-  @automated @op-exportLibrary
+  @op-exportLibrary
   Scenario: Export the library
-    When I GET "/export"
-    Then all snippets, the export time and the version are returned
+    Given a snippet "Alpha" with:
+      | sourceUrl | https://example.com |
+      | archived  | true                |
+    When I send "GET" "/export"
+    Then the status is 200
+    And the response field "version" is "0.1.0"
+    And the response field "exportedAt" is not ""
+    And the response field "snippets.length" is "1"
+    And the response field "snippets.0.sourceUrl" is "https://example.com"
+    And the response field "snippets.0.archived" is "true"
 
-  @automated @op-importLibrary
+  @op-importLibrary
   Scenario: Import a backup
-    When I POST a backup to "/import"
-    Then the status is 201 and the number of imported snippets is returned
+    When I import a backup with the snippets "a, b" of 1 bytes each
+    Then the status is 201
+    And the response field "imported" is "2"
+    And the library is "a, b"
 
-  @automated @op-importLibrary
+  @op-importLibrary
   Scenario: Import a large backup
-    When I POST a backup between 1 MB and 50 MB
-    Then it is imported
+    When I import a backup with the snippets "a, b" of 900000 bytes each
+    Then the status is 201
 
-  @automated @op-importLibrary
+  @op-importLibrary
+  Scenario: Reject a backup that is too large
+    When I import a backup with the snippets "a, b" of 27000000 bytes each
+    Then the status is 413
+    And the library is ""
+
+  @op-importLibrary
   Scenario: Import is atomic
-    When one snippet of a backup cannot be stored
-    Then no snippet of that backup is stored
+    When storing the snippet "b" fails during an import of "a, b, c"
+    Then the status is 500
+    And the library is ""
 
-  @automated @op-importLibrary
-  Scenario: Reject an unsafe backup
-    When a backup contains a "javascript:" source URL
+  @op-importLibrary
+  Scenario Outline: Reject an unusable backup
+    When I import a backup in which snippet "second" has "<value>" as "<field>"
     Then the status is 400
+    And the library is ""
 
-  @manual @op-importLibrary
-  Scenario: Replace by ID
-    Given a snippet with the same ID exists
-    When the backup is imported
-    Then the snippet is replaced
+    Examples:
+      | field     | value               |
+      | sourceUrl | javascript:alert(1) |
+      | createdAt | yesterday           |
+      | title     |                     |
+      | favorite  | yes                 |
 
-  @automated @op-buildPreview
+  @op-importLibrary
+  Scenario: Restore an export
+    Given a snippet "Alpha" with:
+      | tags     | ["one"] |
+      | favorite | true    |
+    When I send "GET" "/export"
+    Given the variable "id" is the response field "snippets.0.id"
+    When I import the exported library again
+    Then the status is 201
+    And the library is "Alpha"
+    When I send "GET" "/snippets/{id}"
+    Then the response field "data.favorite" is "true"
+    And the response field "data.tags" equals:
+      """
+      ["one"]
+      """
+
+  @op-buildPreview
   Scenario: Build a preview document
-    When I POST an execution ID and code to "/run"
-    Then a document with the console bridge and that execution ID is returned
+    When I send "POST" "/run" with:
+      """
+      {"executionId":"6dce4941-5a76-45a8-a05d-0a0c7c9459c7","html":"<div>Hello</div>","css":"b{}","javascript":"console.log(1)"}
+      """
+    Then the status is 200
+    And the response text contains "<div>Hello</div>"
+    And the response text contains "<style>b{}</style>"
+    And the response text contains "codesnippets-preview"
+    And the response text contains "6dce4941-5a76-45a8-a05d-0a0c7c9459c7"
 
-  @manual @op-buildPreview
+  @op-buildPreview
   Scenario: Invalid execution ID
-    When the execution ID is not a UUID
+    When I send "POST" "/run" with:
+      """
+      {"executionId":"1","html":""}
+      """
     Then the status is 400

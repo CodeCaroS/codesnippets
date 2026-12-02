@@ -39,8 +39,11 @@ Open [http://localhost:5173](http://localhost:5173).
 | Command | Purpose |
 | --- | --- |
 | `npm run dev` | Start client and server with reload |
-| `npm test` | Run all tests |
-| `npm run check` | Lint, tests and production build; run this before every commit |
+| `npm test` | Run all fast tests, including the API specification |
+| `npm run check` | Build, lint and tests with coverage limits; run this before every commit |
+| `npm run spec` | Execute every Gherkin scenario against the built application (Chromium and Docker required) |
+| `npm run test:mutation` | Plant faults and fail if too many stay unnoticed |
+| `npm run verify` | All of the above and the audit |
 | `npm run audit` | Fail on high or critical dependency vulnerabilities |
 | `npm run build` | Build all packages |
 
@@ -132,17 +135,27 @@ server/src/api/            Routes, middleware, schemas, OpenAPI
 shared/src/                Contracts and runtime guards
 docker/                    nginx configuration, server entrypoint
 docs/adr/                  Decisions and their reasons
-docs/spec/                 Behavior in Gherkin
+docs/spec/                 Behavior in Gherkin, executed by e2e/
+e2e/                       Steps and runners for the specification
 ```
 
 - [Architecture decisions](docs/adr/README.md)
 - [Behavior specification](docs/spec/README.md)
 
+## How it is proven
+
+1. Every scenario in `docs/spec` runs against the real server, client and containers. A missing, skipped or failed case fails the build.
+2. API scenarios also run in the fast tests.
+3. Mutation testing checks that the tests notice faults (limit: 96 percent).
+4. axe finds accessibility violations in both themes.
+
+Browser coverage is Chromium only. Install it once with `npx playwright install chromium`.
+
 ## Contributing
 
 1. Describe changed behavior in `docs/spec`; add an ADR if a decision changes.
-2. Add a test that fails without the change.
-3. Run `npm run check` and `npm run audit`.
+2. Make the scenario executable and see it fail without the change.
+3. Run `npm run verify`.
 
 ## License
 

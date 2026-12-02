@@ -418,7 +418,6 @@ button {
   width: 100%;
   min-width: 0;
   border: 0;
-  outline: 0;
   background: transparent;
   color: var(--text);
   font-size: 0.75rem;
@@ -482,7 +481,6 @@ button {
   height: 2rem;
   border: 1px solid var(--border);
   border-radius: 0;
-  outline: 0;
   background: var(--bg-input);
   color: var(--muted);
   font-family: var(--font-mono);
@@ -649,7 +647,6 @@ button {
 .workspace-resizer:hover,
 .workspace-resizer:focus {
   background: var(--gold-soft);
-  outline: 0;
 }
 
 .workspace-resizer:hover::after,
@@ -689,7 +686,7 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
+  gap: 0 1rem;
   padding: 0 1rem;
   border-bottom: 1px solid var(--border);
   background: var(--bg-panel);
@@ -698,7 +695,6 @@ button {
 .workspace-editor__tab-list {
   display: flex;
   align-items: stretch;
-  height: 100%;
   overflow-x: auto;
 }
 
@@ -1159,7 +1155,6 @@ button {
   border: 1px solid var(--border);
   background: var(--bg-input);
   color: var(--text);
-  outline: 0;
   padding: 0.5rem 0.6rem;
   font-size: 0.8rem;
 }
@@ -1465,7 +1460,6 @@ button {
   border: 1px solid var(--border);
   background: var(--bg-input);
   color: var(--text);
-  outline: 0;
   padding: 0.55rem 0.65rem;
 }
 
@@ -1693,7 +1687,6 @@ button {
   border: 1px solid var(--border);
   background: var(--bg-input);
   color: var(--text);
-  outline: 0;
   padding: 0.55rem 0.65rem;
 }
 

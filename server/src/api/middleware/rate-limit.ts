@@ -2,8 +2,11 @@ import type { NextFunction, Request, Response } from 'express';
 
 type RateLimitBucket = { count: number; resetAt: number };
 
-export const createRateLimiter = ({ max = 120, windowMs = 60_000 }: { max?: number; windowMs?: number } = {}) => {
-  const buckets = new Map<string, RateLimitBucket>();
+export const createRateLimiter = ({
+  max = 120,
+  windowMs = 60_000,
+  buckets = new Map<string, RateLimitBucket>(),
+}: { max?: number; windowMs?: number; buckets?: Map<string, RateLimitBucket> } = {}) => {
   let nextSweepAt = 0;
   return (request: Request, response: Response, next: NextFunction): void => {
     const now = Date.now();

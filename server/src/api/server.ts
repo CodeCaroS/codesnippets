@@ -41,6 +41,7 @@ export const createApp = ({
   version = '0.1.0',
   apiToken,
   rateLimit,
+  logRequests = true,
   allowedHosts = [],
   allowedOrigins = defaultAllowedOrigins,
 }: {
@@ -49,6 +50,7 @@ export const createApp = ({
   version?: string;
   apiToken?: string;
   rateLimit?: { max?: number; windowMs?: number };
+  logRequests?: boolean;
   allowedHosts?: string[];
   allowedOrigins?: string[];
 } = {}) => {
@@ -73,7 +75,7 @@ export const createApp = ({
   // Cheap rejections run first: no request body is parsed before guard, rate limit and authentication.
   app.use(requestContext);
   app.use(helmet());
-  app.use(morgan('dev'));
+  if (logRequests) app.use(morgan('dev'));
   app.use(createRequestGuard({ allowedHosts, allowedOrigins }));
   app.use(cors({ origin: allowedOrigins }));
   app.use(createRateLimiter(rateLimit));

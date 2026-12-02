@@ -10,7 +10,7 @@ export class ImportSnippetsUseCase {
         id: snippet.id,
         title: snippet.title,
         description: snippet.description,
-        sourceUrl: snippet.sourceUrl?.trim() ?? '',
+        sourceUrl: snippet.sourceUrl,
         html: snippet.html,
         css: snippet.css,
         javascript: snippet.javascript,

@@ -13,6 +13,19 @@ describe('loadConfig', () => {
     expect(config.allowedOrigins).toEqual(['http://localhost:8080']);
   });
 
+  it.each([['1', 1], ['65535', 65_535]])('accepts port %s', (PORT, port) => {
+    expect(loadConfig({ PORT }).port).toBe(port);
+  });
+
+  it.each(['0', '65536', '1.5', 'abc', '-1'])('rejects port %s', (PORT) => {
+    expect(() => loadConfig({ PORT })).toThrow(`PORT must be an integer between 1 and 65535. Received "${PORT}".`);
+  });
+
+  it('reads path and version', () => {
+    expect(loadConfig({ DATABASE_PATH: '/data/a.db', npm_package_version: '9.9.9' })).toMatchObject({ databasePath: '/data/a.db', version: '9.9.9' });
+    expect(loadConfig({ DATABASE_PATH: '' })).toMatchObject({ databasePath: undefined, version: '0.1.0' });
+  });
+
   it('rejects invalid ports, short tokens and unapproved non-loopback hosts', () => {
     expect(() => loadConfig({ PORT: 'abc' })).toThrow('PORT');
     expect(() => loadConfig({ CODESNIPPETS_API_TOKEN: 'short' })).toThrow('24 characters');

@@ -12,6 +12,8 @@ describe('appendConsoleEntry', () => {
     expect(entries).toHaveLength(500);
     expect(entries.at(-1)?.id).toBe('599');
     expect(entries[0]?.id).toBe('100');
-    expect(entries[0]?.text).toHaveLength(10_001);
+    expect(entries[0]?.text).toBe(`${'x'.repeat(10_000)}…`);
+    const exact = { id: 'exact', level: 'log' as const, text: 'y'.repeat(10_000) };
+    expect(appendConsoleEntry([], exact)).toEqual([exact]);
   });
 });

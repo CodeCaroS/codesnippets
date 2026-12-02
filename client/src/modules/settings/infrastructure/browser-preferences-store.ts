@@ -3,25 +3,21 @@ import { loadFromStorage, saveToStorage } from '../../../shared/infrastructure/b
 
 export const workspacePreferencesStorageKey = 'codesnippets:workspace-settings';
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
-
 const isTheme = (value: unknown): value is WorkspacePreferences['theme'] => value === 'dark' || value === 'light';
 
 const parseWorkspacePreferences = (value: unknown): WorkspacePreferences => {
-  if (!isRecord(value)) {
-    return defaultWorkspacePreferences;
-  }
+  const stored = Object(value) as Record<string, unknown>;
 
   return {
-    theme: isTheme(value.theme) ? value.theme : defaultWorkspacePreferences.theme,
-    autoRun: typeof value.autoRun === 'boolean' ? value.autoRun : defaultWorkspacePreferences.autoRun,
-    editorFontSize: typeof value.editorFontSize === 'number' && Number.isFinite(value.editorFontSize)
-      ? value.editorFontSize
+    theme: isTheme(stored.theme) ? stored.theme : defaultWorkspacePreferences.theme,
+    autoRun: typeof stored.autoRun === 'boolean' ? stored.autoRun : defaultWorkspacePreferences.autoRun,
+    editorFontSize: Number.isFinite(stored.editorFontSize)
+      ? stored.editorFontSize as number
       : defaultWorkspacePreferences.editorFontSize,
-    autoSaveInterval: typeof value.autoSaveInterval === 'number' && Number.isFinite(value.autoSaveInterval)
-      ? value.autoSaveInterval
+    autoSaveInterval: Number.isFinite(stored.autoSaveInterval)
+      ? stored.autoSaveInterval as number
       : defaultWorkspacePreferences.autoSaveInterval,
-    wordWrap: typeof value.wordWrap === 'boolean' ? value.wordWrap : defaultWorkspacePreferences.wordWrap,
+    wordWrap: typeof stored.wordWrap === 'boolean' ? stored.wordWrap : defaultWorkspacePreferences.wordWrap,
   };
 };
 
