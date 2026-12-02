@@ -7,6 +7,14 @@ export const loadFromStorage = <T>(key: string, parse: (value: unknown) => T, fa
   }
 };
 
+export const removeFromStorage = (key: string): void => {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // Browser privacy settings can deny local storage.
+  }
+};
+
 export const saveToStorage = <T>(key: string, value: T): void => {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));

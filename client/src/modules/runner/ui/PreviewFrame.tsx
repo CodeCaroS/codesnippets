@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { Maximize2, Minimize2, Play, RotateCcw, RotateCw, ShieldAlert } from 'lucide-react';
 import { isPreviewConsoleMessage } from '@codesnippets/shared';
@@ -32,8 +32,7 @@ export const PreviewFrame = ({
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const activeExecutionIdRef = useRef<string | undefined>(undefined);
   const onConsoleMessageRef = useRef(onConsoleMessage);
-  const [srcDoc, setSrcDoc] = useState<string>('');
-  const [status, setStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  const [result, setResult] = useState<{ execution: object; document: string; error?: string } | null>(null);
   const [activeViewport, setActiveViewport] = useState('desktop');
   const [isLandscape, setIsLandscape] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -77,39 +76,34 @@ export const PreviewFrame = ({
     return () => window.removeEventListener('message', handleMessage);
   }, [activeViewport]);
 
+  const execution = useMemo(
+    () => (runVersion === 0 ? null : { html, css, javascript, runVersion }),
+    [css, html, javascript, runVersion],
+  );
+
   useEffect(() => {
-    if (runVersion === 0) {
-      return;
-    }
+    if (!execution) return;
 
     const executionId = crypto.randomUUID();
     const abortController = new AbortController();
     activeExecutionIdRef.current = executionId;
-    setStatus('loading');
-    setSrcDoc('');
 
-    buildPreview({ executionId, html, css, javascript }, abortController.signal)
+    buildPreview({ executionId, html: execution.html, css: execution.css, javascript: execution.javascript }, abortController.signal)
       .then((response) => {
-        if (activeExecutionIdRef.current !== executionId) {
-          return;
-        }
-        setSrcDoc(response.document);
-        setStatus('ready');
+        if (activeExecutionIdRef.current === executionId) setResult({ execution, document: response.document });
       })
-      .catch(() => {
-        if (abortController.signal.aborted || activeExecutionIdRef.current !== executionId) {
-          return;
-        }
-        setStatus('error');
+      .catch((error: unknown) => {
+        if (abortController.signal.aborted || activeExecutionIdRef.current !== executionId) return;
+        setResult({ execution, document: '', error: error instanceof Error ? error.message : 'Unknown error' });
       });
 
     return () => {
       abortController.abort();
-      if (activeExecutionIdRef.current === executionId) {
-        activeExecutionIdRef.current = undefined;
-      }
+      if (activeExecutionIdRef.current === executionId) activeExecutionIdRef.current = undefined;
     };
-  }, [css, html, javascript, runVersion]);
+  }, [execution]);
+
+  const status = !execution ? 'idle' : result?.execution !== execution ? 'loading' : result.error ? 'error' : 'ready';
 
   return (
     <section className="preview-frame" ref={previewRef}>
@@ -135,7 +129,7 @@ export const PreviewFrame = ({
           >
             {isFullscreen ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
           </button>
-          <button className="reference-button reference-button--primary preview-frame__run" onClick={onRun} type="button">
+          <button className="reference-button reference-button--primary preview-frame__run" onClick={onRun} title="Ctrl+Enter" type="button">
             <Play fill="currentColor" size={11} />
             <span>Run</span>
           </button>
@@ -143,16 +137,18 @@ export const PreviewFrame = ({
       </div>
       <div className="preview-frame__body">
         {status === 'error' ? (
-          <div className="preview-frame__error">
+          <div className="preview-frame__error" role="alert">
             <ShieldAlert size={28} />
             <span>Preview Generation Failed</span>
+            <small>{result?.error}</small>
           </div>
         ) : null}
         <div className="preview-frame__viewports" role="group" aria-label="Viewport options">
           <div className="preview-frame__viewport-options">
             {viewportPresets.map((viewport) => (
               <button
-                aria-label={`Select ${viewport.label} viewport`}
+                aria-label={`${viewport.label} ${viewport.width}px viewport`}
+                aria-pressed={activeViewport === viewport.id}
                 className={activeViewport === viewport.id ? 'preview-viewport-option preview-viewport-option--active' : 'preview-viewport-option'}
                 key={viewport.id}
                 onClick={() => setActiveViewport(viewport.id)}
@@ -185,7 +181,7 @@ export const PreviewFrame = ({
               ref={iframeRef}
               referrerPolicy="no-referrer"
               sandbox="allow-scripts"
-              srcDoc={srcDoc}
+              srcDoc={result?.document ?? ''}
               title="Snippet preview"
             />
           </div>

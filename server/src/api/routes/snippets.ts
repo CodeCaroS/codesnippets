@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Router, type Response } from 'express';
 import { z } from 'zod';
-import type { PaginatedResponse, Snippet as SnippetDto, SnippetResponse, UpdateSnippetRequest } from '@codesnippets/shared';
+import type { PaginatedResponse, Snippet as SnippetDto, SnippetResponse } from '@codesnippets/shared';
 import { CreateSnippetUseCase } from '../../application/use-cases/create-snippet.js';
 import { UpdateSnippetUseCase } from '../../application/use-cases/update-snippet.js';
 import { DeleteSnippetUseCase } from '../../application/use-cases/delete-snippet.js';
@@ -12,7 +12,7 @@ import { GetSnippetUseCase } from '../../application/use-cases/get-snippet.js';
 import { SearchSnippetsUseCase } from '../../application/use-cases/search-snippets.js';
 import type { IdempotencyStore } from '../../application/idempotency-store.js';
 import { parseOrThrow, validateBody } from '../middleware/validation.js';
-import { categorySchema, descriptionSchema, sourceUrlSchema, tagsSchema, titleSchema } from '../schemas.js';
+import { createSnippetSchema, listQuerySchema, updateSnippetSchema } from '../schemas.js';
 import { toSnippetDto } from '../serializers/snippet.js';
 import { createSnippetEtag } from '../etag.js';
 import { ConflictError, PreconditionFailedError, ValidationError } from '../../application/errors.js';
@@ -20,44 +20,6 @@ import type { Snippet } from '../../domain/snippet.js';
 
 const paramsSchema = z.object({
   id: z.string().min(1),
-});
-
-const mutationContextSchema = z.object({
-  actorType: z.enum(['user', 'agent', 'system']),
-  actorId: z.string().min(1),
-  actorName: z.string().optional(),
-  sourceApplication: z.enum(['codesnippets', 'personal-os']).optional(),
-  agentRunId: z.string().optional(),
-  threadId: z.string().optional(),
-  reason: z.string().optional(),
-});
-
-const createSnippetSchema = z.object({
-  title: titleSchema,
-  description: descriptionSchema.optional(),
-  sourceUrl: sourceUrlSchema.optional(),
-  html: z.string().optional(),
-  css: z.string().optional(),
-  javascript: z.string().optional(),
-  tags: tagsSchema.optional(),
-  category: categorySchema.optional(),
-  mutationContext: mutationContextSchema.optional(),
-});
-
-const updateSnippetSchema = createSnippetSchema.partial().extend({
-  favorite: z.boolean().optional(),
-  archived: z.boolean().optional(),
-}) satisfies z.ZodType<UpdateSnippetRequest>;
-
-const querySchema = z.object({
-  archived: z.preprocess((value) => value === undefined ? undefined : value === 'true', z.boolean().optional()),
-  favorite: z.preprocess((value) => value === undefined ? undefined : value === 'true', z.boolean().optional()),
-  category: z.string().optional(),
-  tag: z.preprocess((value) => Array.isArray(value) ? value : value ? [value] : undefined, z.array(z.string()).optional()),
-  sort: z.enum(['updatedAt', 'createdAt', 'title']).optional(),
-  direction: z.enum(['asc', 'desc']).optional(),
-  page: z.coerce.number().int().positive().max(1_000_000).default(1),
-  pageSize: z.coerce.number().int().positive().max(100).default(50),
 });
 
 export const createSnippetsRouter = (dependencies: {
@@ -79,7 +41,7 @@ export const createSnippetsRouter = (dependencies: {
   };
 
   router.get('/', async (request, response) => {
-      const query = parseOrThrow(querySchema, request.query);
+      const query = parseOrThrow(listQuerySchema, request.query);
       const { snippets, total } = await dependencies.searchSnippets.execute({
         archived: query.archived,
         favorite: query.favorite,

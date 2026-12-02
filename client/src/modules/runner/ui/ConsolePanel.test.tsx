@@ -20,7 +20,7 @@ describe('ConsolePanel', () => {
     expect(within(output).queryByText(/loaded/)).not.toBeInTheDocument();
     expect(within(output).queryByText(/failed/)).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Toggle console' }));
+    fireEvent.click(screen.getByRole('button', { name: /Console Logger/ }));
 
     expect(screen.queryByRole('log', { name: 'Console output' })).not.toBeInTheDocument();
   });

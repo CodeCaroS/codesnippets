@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { createDatabase } from '../infrastructure/database/database.js';
 import { createApp } from './server.js';
 
 const createTestApp = (options: Parameters<typeof createApp>[0] = {}) => createApp({ databasePath: ':memory:', ...options });
@@ -63,6 +64,18 @@ describe('request guard', () => {
     const response = await request(createTestApp()).get('/api/v1/export').set('Sec-Fetch-Site', 'cross-site');
 
     expect(response.status).toBe(403);
+  });
+});
+
+describe('health', () => {
+  it('reports 503 when the database is unavailable', async () => {
+    const database = createDatabase(':memory:');
+    const app = createApp({ database });
+    database.close();
+    const response = await request(app).get('/api/v1/health');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({ status: 'degraded', database: 'disconnected' });
   });
 });
 

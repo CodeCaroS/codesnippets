@@ -4,6 +4,10 @@
 
 Accepted
 
+## Date
+
+2026-12-02
+
 ## Context
 
 ADR 0001 relies on loopback binding. That stops other machines, but not websites in the user's own browser:
@@ -27,12 +31,20 @@ ADR 0001 relies on loopback binding. That stops other machines, but not websites
 - Pagination runs in SQL. Update timestamps strictly increase, so ETags never repeat.
 - The server container drops to the `node` user after taking ownership of `/data`.
 
+## Alternatives Considered
+
+- Rely on CORS alone: rejected, because CORS does not stop body-less simple requests or DNS rebinding.
+- CSRF tokens: rejected, because the API has no browser session to bind them to; `Host` and `Origin` checks cover the same attacks.
+- Require a token everywhere: rejected, because it breaks the tokenless local mode that ADR 0002 keeps compatible.
+- Block all network access in previews: rejected, because CDN-based snippets are an intended use.
+
 ## Consequences
 
 - Clients on other origins or host names must be allow-listed explicitly.
 - Snippets that load `http:` resources, open WebSockets or embed frames no longer work in previews.
 - Snippets can still send data to any `https:` endpoint. They run in an opaque origin without access to application data, but their own content can leave the machine.
 - `srcdoc` previews inherit the parent page's CSP. The client therefore sets no script policy; a strict one would require serving previews from a separate origin.
+- An endless loop in a snippet can freeze the browser tab; sandboxing does not limit CPU time.
 - A tokenless server on a container network still trusts every peer on it and logs a warning. Set `CODESNIPPETS_API_TOKEN` there.
 
 ## References

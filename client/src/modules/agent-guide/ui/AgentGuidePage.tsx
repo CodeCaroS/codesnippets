@@ -3,25 +3,27 @@ import type { ReactNode } from 'react';
 import { Bot, Check, Code, Copy, Lock, Server, Terminal } from 'lucide-react';
 
 const endpoints = [
-  { method: 'GET', path: '/api/health', desc: 'Reports backend and database health for the local workspace.' },
-  { method: 'GET', path: '/api/snippets', desc: 'Lists snippets with filters for archived, favorite, category, tag, and sorting.' },
-  { method: 'POST', path: '/api/snippets', desc: 'Creates a new HTML, CSS, and JavaScript playground snippet.' },
-  { method: 'PATCH', path: '/api/snippets/:id', desc: 'Updates snippet code and metadata.' },
-  { method: 'POST', path: '/api/search', desc: 'Runs a structured snippet search for agent workflows.' },
-  { method: 'POST', path: '/api/run', desc: 'Builds the sandboxed preview document.' },
-  { method: 'GET', path: '/api/export', desc: 'Exports the snippet library as JSON.' },
-  { method: 'POST', path: '/api/import', desc: 'Imports a snippet library JSON payload.' },
-  { method: 'GET', path: '/api/docs', desc: 'Returns the OpenAPI specification.' },
+  { method: 'GET', path: '/api/v1/health', desc: 'Reports backend and database health for the local workspace.' },
+  { method: 'GET', path: '/api/v1/snippets', desc: 'Lists snippets with filters for archived, favorite, category, tag, and sorting.' },
+  { method: 'POST', path: '/api/v1/snippets', desc: 'Creates a new HTML, CSS, and JavaScript playground snippet.' },
+  { method: 'PATCH', path: '/api/v1/snippets/:id', desc: 'Updates snippet code and metadata.' },
+  { method: 'POST', path: '/api/v1/search', desc: 'Runs a structured snippet search for agent workflows.' },
+  { method: 'POST', path: '/api/v1/run', desc: 'Builds the sandboxed preview document.' },
+  { method: 'GET', path: '/api/v1/export', desc: 'Exports the snippet library as JSON.' },
+  { method: 'POST', path: '/api/v1/import', desc: 'Imports a snippet library JSON payload.' },
+  { method: 'GET', path: '/api/v1/docs', desc: 'Returns the OpenAPI specification.' },
 ];
 
 const systemPrompt = `You are a software assistant working with a local CodeSnippets API.
-Use http://localhost:3001/api as the backend base URL.
+Use http://localhost:3001/api/v1 as the backend base URL.
 Search existing snippets before editing.
-Read a snippet before patching it.
+Read a snippet before patching it and send its ETag as If-Match. On 412, read it again and merge.
+Send an Idempotency-Key when creating snippets.
 Keep HTML, CSS, and JavaScript separated in the snippet payload.`;
 
-const sampleCurl = `curl -X POST http://localhost:3001/api/snippets \\
+const sampleCurl = `curl -X POST http://localhost:3001/api/v1/snippets \\
   -H "Content-Type: application/json" \\
+  -H "Idempotency-Key: ping-monitor-1" \\
   -d '{"title":"Local Ping Monitor","category":"Tools","tags":["monitoring"],"html":"<div id=\\"app\\">Ping</div>","css":"#app{color:#c5a059}","javascript":"console.log(\\"ready\\")"}'`;
 
 export const AgentGuidePage = () => {

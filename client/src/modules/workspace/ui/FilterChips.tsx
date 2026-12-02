@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { ListInput } from '../../../shared/ui/ListInput';
 
 export const FilterChips = ({
   icon,
@@ -20,19 +21,14 @@ export const FilterChips = ({
       {icon}
       <span>{label}</span>
     </div>
-    <input
+    <ListInput
       aria-label={label}
       className="workspace-filter__select"
       list={`filter-options-${label.replace(/\s+/g, '-').toLowerCase()}`}
-      onChange={(event) => {
-        const values = event.target.value
-          .split(',')
-          .map((value) => value.trim().replace(/^#/, ''))
-          .filter(Boolean);
-        onSelect(values);
-      }}
-      placeholder={`${prefix}Type to filter...`}
-      value={selected.map((value) => `${prefix}${value}`).join(', ')}
+      onChange={onSelect}
+      placeholder="Type to filter..."
+      prefix={prefix}
+      value={selected}
     />
     <datalist id={`filter-options-${label.replace(/\s+/g, '-').toLowerCase()}`}>
       {items.map((item) => <option key={item} value={`${prefix}${item}`} />)}

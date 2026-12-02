@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react';
-import { Bot, DatabaseBackup, FileCode, Layers, Settings } from 'lucide-react';
-import { NavLink } from 'react-router';
+import { Bot, FileCode, Layers, Settings } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router';
 
 const navItems = [
   { to: '/', label: 'Workspace Playground', icon: FileCode },
   { to: '/agent-guide', label: 'AI OS Integration Docs', icon: Bot },
   { to: '/settings', label: 'Preferences & Backups', icon: Settings },
-  { to: '/import-export', label: 'Database Import Export', icon: DatabaseBackup },
 ];
 
-export const Layout = ({ children }: { children: ReactNode }) => (
+export const Layout = ({ children }: { children: ReactNode }) => {
+  const { pathname } = useLocation();
+  return (
   <div className="layout app-shell">
     <nav aria-label="Primary workspace" className="icon-rail">
       <div className="icon-rail__top">
-        <div aria-label="CodeSnippets local workspace" className="icon-rail__brand">
+        <div aria-label="CodeSnippets local workspace" className="icon-rail__brand" role="img">
           <Layers size={18} />
         </div>
         <div className="icon-rail__divider" />
@@ -21,7 +22,7 @@ export const Layout = ({ children }: { children: ReactNode }) => (
           {navItems.map(({ icon: Icon, label, to }) => (
             <NavLink
               aria-label={label}
-              className={({ isActive }) => (isActive ? 'icon-rail__link icon-rail__link--active' : 'icon-rail__link')}
+              className={({ isActive }) => (isActive || (to === '/' && pathname.startsWith('/snippets/')) ? 'icon-rail__link icon-rail__link--active' : 'icon-rail__link')}
               key={to}
               title={label}
               to={to}
@@ -38,4 +39,5 @@ export const Layout = ({ children }: { children: ReactNode }) => (
     </nav>
     <main className="layout__content">{children}</main>
   </div>
-);
+  );
+};

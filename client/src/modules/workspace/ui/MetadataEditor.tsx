@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { ListInput } from '../../../shared/ui/ListInput';
 import type { EditorState } from '../domain/workspace-editor';
 
 export const MetadataEditor = ({
@@ -6,7 +6,7 @@ export const MetadataEditor = ({
   setEditorState,
 }: {
   editorState: EditorState;
-  setEditorState: Dispatch<SetStateAction<EditorState>>;
+  setEditorState: (update: (current: EditorState) => EditorState) => void;
 }) => (
   <div className="metadata-editor metadata-editor--compact">
     <label>
@@ -22,17 +22,9 @@ export const MetadataEditor = ({
     </label>
     <label>
       <span>Tags (comma separated)</span>
-      <input
-        value={editorState.tags.join(', ')}
-        onChange={(event) =>
-          setEditorState((current) => ({
-            ...current,
-            tags: event.target.value
-              .split(',')
-              .map((tag) => tag.trim())
-              .filter(Boolean),
-          }))
-        }
+      <ListInput
+        onChange={(tags) => setEditorState((current) => ({ ...current, tags }))}
+        value={editorState.tags}
       />
     </label>
     <label>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Dialog } from '../../../shared/ui/Dialog';
 import { Sparkles } from 'lucide-react';
 import type { EditorState, SnippetTemplate } from '../domain/workspace-editor';
 
@@ -17,7 +18,7 @@ export const CreateTemplateDialog = ({
   const [tags, setTags] = useState(editorState.tags.join(', '));
 
   return (
-    <div className="reference-modal-backdrop">
+    <Dialog label="Create Template" onClose={onClose}>
       <form
         className="reference-modal template-creator-modal"
         onSubmit={(event) => {
@@ -69,6 +70,6 @@ export const CreateTemplateDialog = ({
           Save Template
         </button>
       </form>
-    </div>
+    </Dialog>
   );
 };

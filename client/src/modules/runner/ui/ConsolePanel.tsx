@@ -35,7 +35,7 @@ const ConsolePanelContent = ({ entries, onClear }: { entries: ConsoleEntry[]; on
     <section className="console-panel">
       <div className="console-panel__header">
         <button
-          aria-label="Toggle console"
+          aria-expanded={isOpen}
           className="console-panel__title"
           onClick={() => setIsOpen((value) => !value)}
           type="button"

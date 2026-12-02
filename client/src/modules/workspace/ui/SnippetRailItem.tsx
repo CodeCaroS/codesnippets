@@ -19,7 +19,7 @@ export const SnippetRailItem = ({
   snippet: Snippet;
 }) => (
   <article className={isSelected ? 'snippet-rail-item snippet-rail-item--active' : 'snippet-rail-item'}>
-    <button className="snippet-rail-item__main" onClick={onSelect} type="button">
+    <button aria-current={isSelected ? 'true' : undefined} className="snippet-rail-item__main" onClick={onSelect} type="button">
       <span className="snippet-rail-item__title">{snippet.title}</span>
       <span className="snippet-rail-item__description">{snippet.description || 'No description yet.'}</span>
       <span className="snippet-rail-item__meta">
@@ -35,13 +35,13 @@ export const SnippetRailItem = ({
       ) : null}
     </button>
     <div className="snippet-rail-item__actions">
-      <button aria-label={`Favorite ${snippet.title}`} onClick={onFavorite} type="button">
+      <button aria-label={`Favorite ${snippet.title}`} aria-pressed={snippet.favorite} onClick={onFavorite} type="button">
         <Star fill={snippet.favorite ? 'currentColor' : 'none'} size={12} />
       </button>
       <button aria-label={`Duplicate ${snippet.title}`} onClick={onDuplicate} type="button">
         <Copy size={12} />
       </button>
-      <button aria-label={`Archive ${snippet.title}`} onClick={onArchive} type="button">
+      <button aria-label={`Archive ${snippet.title}`} aria-pressed={snippet.archived} onClick={onArchive} type="button">
         <Archive size={12} />
       </button>
       <button aria-label={`Delete ${snippet.title}`} onClick={onDelete} type="button">

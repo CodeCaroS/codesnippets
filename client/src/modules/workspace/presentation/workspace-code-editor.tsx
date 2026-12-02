@@ -10,6 +10,8 @@ type WorkspaceCodeEditorProps = {
   value: string;
   onChange: (value: string) => void;
   fontSize: number;
+  theme: 'dark' | 'light';
+  wordWrap: boolean;
 };
 
 const languageExtensions = {
@@ -18,12 +20,16 @@ const languageExtensions = {
   javascript: javascriptLanguage(),
 };
 
-export default function WorkspaceCodeEditor({ fontSize, language, onChange, value }: WorkspaceCodeEditorProps) {
+export default function WorkspaceCodeEditor({ fontSize, language, onChange, theme, value, wordWrap }: WorkspaceCodeEditorProps) {
   return (
     <CodeMirror
-      extensions={[languageExtensions[language], EditorView.lineWrapping]}
+      extensions={[
+        languageExtensions[language],
+        EditorView.contentAttributes.of({ 'aria-label': `${language} code` }),
+        ...(wordWrap ? [EditorView.lineWrapping] : []),
+      ]}
       height="100%"
-      theme={oneDark}
+      theme={theme === 'dark' ? oneDark : 'light'}
       value={value}
       onChange={onChange}
       style={{ fontSize: `${fontSize}px` }}

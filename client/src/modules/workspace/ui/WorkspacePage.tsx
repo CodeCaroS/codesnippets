@@ -1,24 +1,42 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import type { Snippet } from '@codesnippets/shared';
-import { FileCode, FolderDot, FolderOpen, PanelLeftClose, PanelLeftOpen, Search, Sparkles } from 'lucide-react';
+import { FileCode, FolderDot, FolderOpen, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 import { appendConsoleEntry } from '../../runner/domain/console-log';
 import { ConsolePanel, type ConsoleEntry } from '../../runner/ui/ConsolePanel';
 import { PreviewFrame } from '../../runner/ui/PreviewFrame';
-import { loadWorkspacePreferences, saveWorkspacePreferences, type WorkspacePreferences } from '../../settings';
+import {
+  autoSaveIntervals,
+  clampEditorFontSize,
+  loadWorkspacePreferences,
+  saveWorkspacePreferences,
+  type WorkspacePreferences,
+} from '../../settings';
+import {
+  applySaved,
+  emptySession,
+  isSessionDirty,
+  openSession,
+  resolveSession,
+  type EditorSession,
+} from '../domain/editor-session';
 import { snippetTemplates } from '../domain/snippet-templates';
-import { emptyEditorState, toEditorState, type EditorState, type SnippetTemplate } from '../domain/workspace-editor';
+import { emptyEditorState, type EditorState, type SnippetTemplate } from '../domain/workspace-editor';
+import { loadDraft, removeDraft, saveDraft } from '../infrastructure/browser-draft-store';
 import { loadCustomTemplates, saveCustomTemplates } from '../infrastructure/browser-template-store';
-import { useWorkspaceLibraryData } from '../presentation/use-workspace-library-data';
+import { useWorkspaceLibraryData, type ViewFilter } from '../presentation/use-workspace-library-data';
 import { useWorkspaceSnippetMutations } from '../presentation/use-workspace-snippet-mutations';
 import { CreateSnippetDialog } from './CreateSnippetDialog';
 import { CreateTemplateDialog } from './CreateTemplateDialog';
 import { FilterChips } from './FilterChips';
 import { MetadataEditor } from './MetadataEditor';
 import { SnippetRailItem } from './SnippetRailItem';
+import { TemplateMenu } from './TemplateMenu';
+import { WorkspaceResizer } from './WorkspaceResizer';
 
-type EditorTab = 'html' | 'css' | 'javascript' | 'metadata';
-type ViewFilter = 'all' | 'favorites' | 'archived';
+type CodeTab = 'html' | 'css' | 'javascript';
+type EditorTab = CodeTab | 'metadata';
+type Run = Pick<EditorState, CodeTab> & { version: number; snippetId: string };
 
 const emptySnippets: Snippet[] = [];
 
@@ -29,96 +47,75 @@ const editorTabs: Array<{ key: EditorTab; label: string }> = [
   { key: 'metadata', label: 'metadata.json' },
 ];
 
+const viewFilters: Array<{ key: ViewFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'favorites', label: 'Starred' },
+  { key: 'archived', label: 'Archived' },
+];
+
 const WorkspaceCodeEditor = lazy(() => import('../presentation/workspace-code-editor'));
 
-export const getTemplateMenuPosition = (
-  rect: Pick<DOMRect, 'bottom' | 'left' | 'right'>,
-  viewportWidth: number,
-) => {
-  const width = 280;
-  const gutter = 12;
-  return {
-    left: Math.max(gutter, Math.min(rect.left, viewportWidth - width - gutter)),
-    top: rect.bottom + 8,
-  };
-};
+const pickCode = ({ html, css, javascript }: Pick<EditorState, CodeTab>) => ({ html, css, javascript });
 
 export const WorkspacePage = () => {
+  const { snippetId: selectedId = '' } = useParams();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [isLibraryCollapsed, setIsLibraryCollapsed] = useState(false);
   const [editorWidth, setEditorWidth] = useState(50);
-  const isResizingRef = useRef(false);
-
-  useEffect(() => {
-    const handlePointerMove = (event: PointerEvent) => {
-      if (!isResizingRef.current) return;
-      const workspace = document.querySelector<HTMLElement>('.workspace-main');
-      if (!workspace) return;
-      const ratio = ((event.clientX - workspace.getBoundingClientRect().left) / workspace.clientWidth) * 100;
-      setEditorWidth(Math.min(70, Math.max(30, ratio)));
-    };
-    const stopResizing = () => { isResizingRef.current = false; };
-    window.addEventListener('pointermove', handlePointerMove);
-    window.addEventListener('pointerup', stopResizing);
-    return () => {
-      window.removeEventListener('pointermove', handlePointerMove);
-      window.removeEventListener('pointerup', stopResizing);
-    };
-  }, []);
-  const [selectedId, setSelectedId] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState('');
   const [viewFilter, setViewFilter] = useState<ViewFilter>('all');
   const [selectedCategory, setSelectedCategory] = useState<string[]>([]);
   const [selectedTag, setSelectedTag] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<EditorTab>('html');
-  const [editorState, setEditorState] = useState<EditorState>(emptyEditorState);
-  const [savedSnapshot, setSavedSnapshot] = useState(JSON.stringify(emptyEditorState));
-  const [runVersion, setRunVersion] = useState(0);
+  const [storedSession, setSession] = useState<EditorSession>(emptySession);
+  const [run, setRun] = useState<Run>({ version: 0, snippetId: '', ...pickCode(emptyEditorState) });
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
-  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [isCreateOpen, setIsCreateOpen] = useState(Boolean((location.state as { create?: boolean } | null)?.create));
   const [isTemplateCreatorOpen, setIsTemplateCreatorOpen] = useState(false);
-  const [isTemplateMenuOpen, setIsTemplateMenuOpen] = useState(false);
   const [initialTemplateId, setInitialTemplateId] = useState<string | undefined>();
-  const [templateMenuPosition, setTemplateMenuPosition] = useState({ left: 0, top: 0 });
-  const [syncedSnippetId, setSyncedSnippetId] = useState('');
-  const templateButtonRef = useRef<HTMLButtonElement>(null);
   const [customTemplates, setCustomTemplates] = useState<SnippetTemplate[]>(loadCustomTemplates);
   const [settings, setSettings] = useState<WorkspacePreferences>(loadWorkspacePreferences);
 
-  useEffect(() => {
-    saveWorkspacePreferences(settings);
-  }, [settings]);
+  useEffect(() => saveWorkspacePreferences(settings), [settings]);
+  useEffect(() => saveCustomTemplates(customTemplates), [customTemplates]);
 
-  useEffect(() => {
-    saveCustomTemplates(customTemplates);
-  }, [customTemplates]);
-
-  const { snippetsQuery, categoriesQuery, tagsQuery, snippetQuery } = useWorkspaceLibraryData({
-    selectedCategory,
-    selectedId,
-    selectedTag,
-    viewFilter,
-  });
-
+  const { snippetsQuery, categoriesQuery, tagsQuery, snippetQuery } = useWorkspaceLibraryData({ selectedId, viewFilter });
   const snippets = snippetsQuery.data?.data ?? emptySnippets;
 
+  // Server data enters the editor here, during render, so no effect can overwrite newer edits.
+  const session = resolveSession(storedSession, selectedId, snippetQuery.data, loadDraft);
+  if (session !== storedSession) setSession(session);
+
+  const sessionId = session.base?.id ?? '';
+  const isLoading = selectedId !== sessionId;
+  if (run.snippetId !== sessionId) {
+    setRun({ version: sessionId ? run.version + 1 : 0, snippetId: sessionId, ...pickCode(session.draft) });
+    setConsoleEntries([]);
+  }
+
+  const { base, draft, conflict } = session;
+  const isDirty = useMemo(() => isSessionDirty(session), [session]);
+
+  const openSnippet = useCallback((id: string) => {
+    void navigate(`/snippets/${encodeURIComponent(id)}`);
+  }, [navigate]);
+
+  const firstId = snippets[0]?.id;
   useEffect(() => {
-    if (!selectedId && snippets.length > 0) {
-      setSelectedId(snippets[0].id);
-    }
-  }, [selectedId, snippets]);
+    if (!selectedId && firstId && !isDirty) void navigate(`/snippets/${encodeURIComponent(firstId)}`, { replace: true });
+  }, [firstId, isDirty, navigate, selectedId]);
 
   useEffect(() => {
-    if (snippetQuery.data) {
-      const nextState = toEditorState(snippetQuery.data);
-      setEditorState(nextState);
-      setSavedSnapshot(JSON.stringify(nextState));
-      setSyncedSnippetId(snippetQuery.data.id);
-      setRunVersion((value) => value + 1);
-      setConsoleEntries([]);
-    }
-  }, [snippetQuery.data]);
+    if (!base) return;
+    if (isDirty) saveDraft(base.id, { base, draft });
+    else removeDraft(base.id);
+  }, [base, draft, isDirty]);
 
-  const isDirty = useMemo(() => JSON.stringify(editorState) !== savedSnapshot, [editorState, savedSnapshot]);
+  const updateDraft = useCallback((update: (current: EditorState) => EditorState) => {
+    setSession((current) => ({ ...current, draft: update(current.draft) }));
+  }, []);
 
   const addConsoleEntry = useCallback((level: ConsoleEntry['level'], text: string) => {
     setConsoleEntries((current) => appendConsoleEntry(current, {
@@ -129,10 +126,81 @@ export const WorkspacePage = () => {
     }));
   }, []);
 
+  const closeCreate = () => {
+    setIsCreateOpen(false);
+    setInitialTemplateId(undefined);
+  };
+
   const { saveMutation, createMutation, favoriteMutation, archiveMutation, duplicateMutation, deleteMutation } = useWorkspaceSnippetMutations({
-    selectedId, editorState, onSelectedIdChange: setSelectedId, onEditorStateChange: setEditorState,
-    onSavedSnapshotChange: setSavedSnapshot, onConsoleEntry: addConsoleEntry, onCreateSuccess: () => setIsCreateOpen(false),
+    onSaved: (snippet, submitted) => {
+      setNotice('');
+      const stored = loadDraft(snippet.id);
+      if (stored && JSON.stringify(stored.draft) === JSON.stringify(submitted)) removeDraft(snippet.id);
+      setSession((current) => applySaved(current, snippet, submitted));
+    },
+    onConflict: (latest) => setSession((current) => (current.base?.id === latest.id ? { ...current, conflict: latest } : current)),
+    onOpen: openSnippet,
+    onDeleted: (id) => {
+      removeDraft(id);
+      if (id === selectedId) void navigate('/', { replace: true });
+    },
+    onCreated: closeCreate,
+    onInfo: (text) => addConsoleEntry('info', text),
+    onError: setNotice,
   });
+
+  const { mutate: submitSave, isPending: isSaving, isError: hasSaveFailed, variables: lastSave } = saveMutation;
+
+  const save = useCallback(() => {
+    if (isLoading || isSaving || conflict || (base && !isDirty)) return;
+    if (!draft.title.trim()) {
+      setNotice('Not saved: a title is required.');
+      return;
+    }
+    submitSave({ base, draft });
+  }, [base, conflict, draft, isDirty, isLoading, isSaving, submitSave]);
+
+  const runDraft = useCallback(() => {
+    setRun((current) => ({ ...current, version: current.version + 1, ...pickCode(draft) }));
+  }, [draft]);
+
+  const handleRun = useCallback((message: string) => {
+    setConsoleEntries([]);
+    addConsoleEntry('info', message);
+    runDraft();
+  }, [addConsoleEntry, runDraft]);
+
+  const isRunCurrent = run.html === draft.html && run.css === draft.css && run.javascript === draft.javascript;
+  useEffect(() => {
+    if (!settings.autoRun || isRunCurrent) return;
+    const timeout = window.setTimeout(runDraft, 600);
+    return () => window.clearTimeout(timeout);
+  }, [isRunCurrent, runDraft, settings.autoRun]);
+
+  // A failed save is retried only after the next edit, not in a loop.
+  const canAutoSave = settings.autoSaveInterval > 0 && isDirty && !(hasSaveFailed && lastSave?.draft === draft);
+  useEffect(() => {
+    if (!canAutoSave) return;
+    const timeout = window.setTimeout(save, settings.autoSaveInterval * 1000);
+    return () => window.clearTimeout(timeout);
+  }, [canAutoSave, save, settings.autoSaveInterval]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      if (event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        save();
+      }
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        handleRun('Executing sandbox compile cycle...');
+      }
+    };
+    // Capture, so the editor does not consume the shortcut first.
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
+  }, [handleRun, save]);
 
   const filteredSnippets = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -149,53 +217,7 @@ export const WorkspacePage = () => {
   const categories = categoriesQuery.data?.data ?? [];
   const tags = tagsQuery.data?.data ?? [];
   const templates = useMemo(() => [...snippetTemplates, ...customTemplates], [customTemplates]);
-
-  const handleRun = useCallback(() => {
-    setConsoleEntries([]);
-    addConsoleEntry('info', 'Executing sandbox compile cycle...');
-    setRunVersion((value) => value + 1);
-  }, [addConsoleEntry]);
-
-  const handleResetPreview = useCallback(() => {
-    setConsoleEntries([]);
-    addConsoleEntry('info', 'Resetting sandbox frame...');
-    setRunVersion((value) => value + 1);
-  }, [addConsoleEntry]);
-
-  const toggleTemplateMenu = useCallback(() => {
-    const rect = templateButtonRef.current?.getBoundingClientRect();
-    if (rect) {
-      setTemplateMenuPosition(getTemplateMenuPosition(rect, window.innerWidth));
-    }
-    setIsTemplateMenuOpen((value) => !value);
-  }, []);
-
-  useEffect(() => {
-    if (!settings.autoRun || !isDirty) {
-      return;
-    }
-    const timeout = window.setTimeout(() => setRunVersion((value) => value + 1), 600);
-    return () => window.clearTimeout(timeout);
-  }, [editorState, isDirty, settings.autoRun]);
-
-  useEffect(() => {
-    if (!isDirty || settings.autoSaveInterval <= 0) {
-      return;
-    }
-    const timeout = window.setTimeout(() => saveMutation.mutate(), settings.autoSaveInterval * 1000);
-    return () => window.clearTimeout(timeout);
-  }, [editorState, isDirty, saveMutation, settings.autoSaveInterval]);
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        event.preventDefault();
-        saveMutation.mutate();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [saveMutation]);
+  const customTemplateIds = useMemo(() => new Set(customTemplates.map((template) => template.id)), [customTemplates]);
 
   return (
     <div className="workspace-page">
@@ -205,6 +227,7 @@ export const WorkspacePage = () => {
             <FolderOpen size={16} />
             <span>Library Explorer</span>
             <button
+              aria-expanded={!isLibraryCollapsed}
               aria-label={isLibraryCollapsed ? 'Expand Library Explorer' : 'Collapse Library Explorer'}
               className="workspace-library__toggle"
               onClick={() => setIsLibraryCollapsed((value) => !value)}
@@ -214,59 +237,20 @@ export const WorkspacePage = () => {
             </button>
           </div>
           <div className="workspace-library__header-actions workspace-library__header-actions--pill">
-            <div className="template-menu">
-              <button
-                aria-expanded={isTemplateMenuOpen}
-                aria-haspopup="menu"
-                className="reference-button reference-button--quiet"
-                onClick={toggleTemplateMenu}
-                ref={templateButtonRef}
-                type="button"
-              >
-                <Sparkles size={13} />
-                <span>Templates</span>
-              </button>
-              {isTemplateMenuOpen
-                ? createPortal(
-                    <div
-                      aria-label="Snippet templates"
-                      className="template-menu__popover workspace-overlay-menu"
-                      role="menu"
-                      style={{ left: templateMenuPosition.left, top: templateMenuPosition.top }}
-                    >
-                      <button
-                        aria-label="Save Current as Template"
-                        onClick={() => {
-                          setIsTemplateMenuOpen(false);
-                          setIsTemplateCreatorOpen(true);
-                        }}
-                        role="menuitem"
-                        type="button"
-                      >
-                        <span>Save Current as Template</span>
-                        <small>Store the active editor state as a reusable scaffold.</small>
-                      </button>
-                      {templates.map((template) => (
-                        <button
-                          aria-label={template.name}
-                          key={template.id}
-                          onClick={() => {
-                            setInitialTemplateId(template.id);
-                            setIsTemplateMenuOpen(false);
-                            setIsCreateOpen(true);
-                          }}
-                          role="menuitem"
-                          type="button"
-                        >
-                          <span>{template.name}</span>
-                          <small>{template.description}</small>
-                        </button>
-                      ))}
-                    </div>,
-                    document.body,
-                  )
-                : null}
-            </div>
+            <TemplateMenu
+              customTemplateIds={customTemplateIds}
+              onDelete={(template) => {
+                if (window.confirm(`Delete template "${template.name}"?`)) {
+                  setCustomTemplates((current) => current.filter(({ id }) => id !== template.id));
+                }
+              }}
+              onSaveCurrent={() => setIsTemplateCreatorOpen(true)}
+              onSelect={(templateId) => {
+                setInitialTemplateId(templateId);
+                setIsCreateOpen(true);
+              }}
+              templates={templates}
+            />
             <button
               className="reference-button reference-button--ghost"
               onClick={() => {
@@ -281,24 +265,27 @@ export const WorkspacePage = () => {
         </div>
 
         <label className="reference-search">
-          <Search size={13} />
+          <Search aria-hidden="true" size={13} />
           <input
+            aria-label="Search snippets"
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search titles, logs, code..."
+            placeholder="Search titles, code, tags..."
+            type="search"
             value={searchTerm}
           />
         </label>
 
         <div className="workspace-library__scroll">
-          <div className="segmented-control" role="group">
-            {(['all', 'favorites', 'archived'] as const).map((filter) => (
+          <div aria-label="Library view" className="segmented-control" role="group">
+            {viewFilters.map(({ key, label }) => (
               <button
-                className={viewFilter === filter ? 'segmented-control__item segmented-control__item--active' : 'segmented-control__item'}
-                key={filter}
-                onClick={() => setViewFilter(filter)}
+                aria-pressed={viewFilter === key}
+                className={viewFilter === key ? 'segmented-control__item segmented-control__item--active' : 'segmented-control__item'}
+                key={key}
+                onClick={() => setViewFilter(key)}
                 type="button"
               >
-                {filter === 'all' ? 'All' : filter === 'favorites' ? 'Starred' : 'Archived'}
+                {label}
               </button>
             ))}
           </div>
@@ -330,11 +317,16 @@ export const WorkspacePage = () => {
 
           <div className="snippet-rail">
             {snippetsQuery.isLoading ? <p className="reference-muted">Loading snippets...</p> : null}
-            {snippetsQuery.error ? <p className="status status--error">{(snippetsQuery.error as Error).message}</p> : null}
-            {filteredSnippets.length === 0 && !snippetsQuery.isLoading ? (
+            {snippetsQuery.error ? (
+              <p className="status status--error" role="alert">
+                {snippetsQuery.error.message}{' '}
+                <button className="reference-button" onClick={() => void snippetsQuery.refetch()} type="button">Retry</button>
+              </p>
+            ) : null}
+            {filteredSnippets.length === 0 && snippetsQuery.isSuccess ? (
               <div className="reference-empty">
                 <FileCode size={20} />
-                <span>No snippets match this workspace.</span>
+                <span>{snippets.length === 0 ? 'No snippets here yet.' : 'No snippets match your filters.'}</span>
               </div>
             ) : null}
             {filteredSnippets.map((snippet) => (
@@ -343,18 +335,11 @@ export const WorkspacePage = () => {
                 key={snippet.id}
                 onArchive={() => archiveMutation.mutate(snippet.id)}
                 onDelete={() => {
-                  if (window.confirm(`Delete "${snippet.title}"?`)) {
-                    deleteMutation.mutate(snippet.id);
-                  }
+                  if (window.confirm(`Delete "${snippet.title}"?`)) deleteMutation.mutate(snippet.id);
                 }}
                 onDuplicate={() => duplicateMutation.mutate(snippet.id)}
                 onFavorite={() => favoriteMutation.mutate(snippet.id)}
-                onSelect={() => {
-                  if (snippet.id !== selectedId) {
-                    setSyncedSnippetId('');
-                    setSelectedId(snippet.id);
-                  }
-                }}
+                onSelect={() => openSnippet(snippet.id)}
                 snippet={snippet}
               />
             ))}
@@ -368,6 +353,7 @@ export const WorkspacePage = () => {
             <div className="workspace-editor__tab-list">
               {editorTabs.map((tab) => (
                 <button
+                  aria-pressed={activeTab === tab.key}
                   className={activeTab === tab.key ? 'workspace-editor__tab workspace-editor__tab--active' : 'workspace-editor__tab'}
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
@@ -379,16 +365,47 @@ export const WorkspacePage = () => {
             </div>
             <div className="workspace-editor__actions">
               {isDirty ? <span className="dirty-pill">UNSAVED</span> : <span className="saved-pill">SAVED</span>}
+              {base && isDirty ? (
+                <button
+                  className="reference-button reference-button--quiet"
+                  onClick={() => {
+                    if (window.confirm('Discard your unsaved changes?')) setSession(openSession(conflict ?? base));
+                  }}
+                  type="button"
+                >
+                  Discard
+                </button>
+              ) : null}
               <button
                 className="reference-button reference-button--ghost"
-                disabled={saveMutation.isPending}
-                onClick={() => saveMutation.mutate()}
+                disabled={isSaving || isLoading || conflict !== null}
+                onClick={save}
+                title="Ctrl+S"
                 type="button"
               >
-                {saveMutation.isPending ? 'Saving...' : 'Save'}
+                {isSaving ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>
+
+          {notice ? (
+            <div className="workspace-notice" role="alert">
+              <span>{notice}</span>
+              <button className="reference-button reference-button--quiet" onClick={() => setNotice('')} type="button">Dismiss</button>
+            </div>
+          ) : null}
+          {conflict ? (
+            <div className="workspace-notice" role="alert">
+              <span>This snippet changed elsewhere since you opened it. Your edits are not saved.</span>
+              <button className="reference-button reference-button--quiet" onClick={() => setSession(openSession(conflict))} type="button">
+                Load latest
+              </button>
+              <button className="reference-button" disabled={isSaving} onClick={() => submitSave({ base: conflict, draft })} type="button">
+                Overwrite with mine
+              </button>
+            </div>
+          ) : null}
+
           <div
             className={
               activeTab === 'metadata'
@@ -396,70 +413,55 @@ export const WorkspacePage = () => {
                 : 'workspace-editor__body workspace-editor__body--code'
             }
           >
-            {activeTab === 'html' ? (
+            {isLoading ? (
+              <div className="workspace-editor__loading">
+                {snippetQuery.error ? (
+                  <p className="status status--error" role="alert">
+                    {snippetQuery.error.message}{' '}
+                    <button className="reference-button" onClick={() => void navigate('/')} type="button">Back to library</button>
+                  </p>
+                ) : 'Loading snippet...'}
+              </div>
+            ) : activeTab === 'metadata' ? (
+              <MetadataEditor editorState={draft} setEditorState={updateDraft} />
+            ) : (
               <Suspense fallback={<div className="workspace-editor__loading">Loading editor...</div>}>
                 <WorkspaceCodeEditor
-                  fontSize={settings.editorFontSize}
-                  language="html"
-                  onChange={(value) => setEditorState((current) => ({ ...current, html: value }))}
-                  value={editorState.html}
+                  fontSize={clampEditorFontSize(settings.editorFontSize)}
+                  key={`${sessionId}:${activeTab}`}
+                  language={activeTab}
+                  onChange={(value) => updateDraft((current) => ({ ...current, [activeTab]: value }))}
+                  theme={settings.theme}
+                  value={draft[activeTab]}
+                  wordWrap={settings.wordWrap}
                 />
               </Suspense>
-            ) : null}
-            {activeTab === 'css' ? (
-              <Suspense fallback={<div className="workspace-editor__loading">Loading editor...</div>}>
-                <WorkspaceCodeEditor
-                  fontSize={settings.editorFontSize}
-                  language="css"
-                  onChange={(value) => setEditorState((current) => ({ ...current, css: value }))}
-                  value={editorState.css}
-                />
-              </Suspense>
-            ) : null}
-            {activeTab === 'javascript' ? (
-              <Suspense fallback={<div className="workspace-editor__loading">Loading editor...</div>}>
-                <WorkspaceCodeEditor
-                  fontSize={settings.editorFontSize}
-                  language="javascript"
-                  onChange={(value) => setEditorState((current) => ({ ...current, javascript: value }))}
-                  value={editorState.javascript}
-                />
-              </Suspense>
-            ) : null}
-            {activeTab === 'metadata' ? (
-              <MetadataEditor editorState={editorState} setEditorState={setEditorState} />
-            ) : null}
+            )}
           </div>
         </div>
 
-        <div
-          aria-label="Resize editor and preview"
-          className="workspace-resizer"
-          onPointerDown={() => { isResizingRef.current = true; }}
-          role="separator"
-          tabIndex={0}
-        />
+        <WorkspaceResizer onChange={setEditorWidth} value={editorWidth} />
 
         <div className="workspace-preview-stack">
-          {selectedId && syncedSnippetId !== selectedId ? (
+          {isLoading ? (
             <div className="preview-frame preview-frame--loading">
               <div className="preview-frame__header">
                 <div className="preview-frame__title">
                   <span className="preview-frame__signal" />
                   <h3>Sandboxed Viewport</h3>
                 </div>
-                <span className="status">Loading selected snippet...</span>
+                <span className="status">{snippetQuery.error ? 'Snippet unavailable' : 'Loading selected snippet...'}</span>
               </div>
             </div>
           ) : (
             <PreviewFrame
-              css={editorState.css}
-              html={editorState.html}
-              javascript={editorState.javascript}
+              css={run.css}
+              html={run.html}
+              javascript={run.javascript}
               onConsoleMessage={(entry) => setConsoleEntries((current) => appendConsoleEntry(current, { ...entry, timestamp: new Date().toISOString() }))}
-              onReset={handleResetPreview}
-              onRun={handleRun}
-              runVersion={runVersion}
+              onReset={() => handleRun('Resetting sandbox frame...')}
+              onRun={() => handleRun('Executing sandbox compile cycle...')}
+              runVersion={run.version}
             />
           )}
           <ConsolePanel entries={consoleEntries} onClear={() => setConsoleEntries([])} />
@@ -491,37 +493,33 @@ export const WorkspacePage = () => {
             onChange={(event) => setSettings((current) => ({ ...current, autoSaveInterval: Number(event.target.value) }))}
             value={settings.autoSaveInterval}
           >
-            <option value={0}>Manual</option>
-            <option value={1}>1s</option>
-            <option value={2}>2s</option>
-            <option value={5}>5s</option>
+            {autoSaveIntervals.map((seconds) => (
+              <option key={seconds} value={seconds}>{seconds === 0 ? 'Manual' : `${seconds}s`}</option>
+            ))}
           </select>
         </label>
       </div>
 
-        {isCreateOpen ? (
-          <CreateSnippetDialog
-            initialTemplateId={initialTemplateId}
-            isPending={createMutation.isPending}
-          onClose={() => {
-            setIsCreateOpen(false);
-            setInitialTemplateId(undefined);
-          }}
-            onCreate={(payload) => createMutation.mutate(payload)}
-            templates={templates}
-          />
-        ) : null}
+      {isCreateOpen ? (
+        <CreateSnippetDialog
+          initialTemplateId={initialTemplateId}
+          isPending={createMutation.isPending}
+          onClose={closeCreate}
+          onCreate={(payload) => createMutation.mutate(payload)}
+          templates={templates}
+        />
+      ) : null}
 
-        {isTemplateCreatorOpen ? (
-          <CreateTemplateDialog
-            editorState={editorState}
-            onClose={() => setIsTemplateCreatorOpen(false)}
-            onSave={(template) => {
-              setCustomTemplates((current) => [...current, template]);
-              setIsTemplateCreatorOpen(false);
-            }}
-          />
-        ) : null}
-      </div>
-    );
+      {isTemplateCreatorOpen ? (
+        <CreateTemplateDialog
+          editorState={draft}
+          onClose={() => setIsTemplateCreatorOpen(false)}
+          onSave={(template) => {
+            setCustomTemplates((current) => [...current, template]);
+            setIsTemplateCreatorOpen(false);
+          }}
+        />
+      ) : null}
+    </div>
+  );
 };

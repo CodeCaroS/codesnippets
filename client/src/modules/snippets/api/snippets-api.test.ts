@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { exportSnippets, getSnippets } from './snippets-api';
+import { exportSnippets, getSnippets, updateSnippet } from './snippets-api';
 
 const response = (body: unknown, init?: ResponseInit) =>
   new Response(JSON.stringify(body), {
@@ -35,6 +35,15 @@ describe('snippets api validation', () => {
 
     expect(result.data.map(({ id }) => id)).toEqual(['a', 'b']);
     expect(vi.mocked(fetch).mock.calls[1]?.[0]).toContain('page=2');
+  });
+
+  it('sends the version tag and exposes the status of a rejected update', async () => {
+    vi.mocked(fetch).mockResolvedValue(response({ error: { code: 'PRECONDITION_FAILED', message: 'Snippet changed' } }, { status: 412 }) as never);
+
+    await expect(updateSnippet('a b', { title: 'New' }, '"tag"')).rejects.toMatchObject({ status: 412, message: 'Snippet changed' });
+    const [url, init] = vi.mocked(fetch).mock.calls[0] ?? [];
+    expect(url).toContain('/snippets/a%20b');
+    expect(init?.headers).toMatchObject({ 'If-Match': '"tag"' });
   });
 
   it('rejects malformed export payloads', async () => {

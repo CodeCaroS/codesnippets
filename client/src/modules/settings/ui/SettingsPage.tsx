@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Database, Download, RefreshCw, Save, Settings, Upload } from 'lucide-react';
 import { parseImportExportData } from '@codesnippets/shared';
-import { loadWorkspacePreferences, saveWorkspacePreferences, type WorkspacePreferences } from '..';
+import { applyTheme, autoSaveIntervals, loadWorkspacePreferences, saveWorkspacePreferences, type WorkspacePreferences } from '..';
+import { downloadJson } from '../../../shared/infrastructure/download-json';
 import {
   exportSnippets,
   getCategories,
@@ -31,6 +32,7 @@ export const SettingsPage = () => {
   const savePreferences = (event: FormEvent) => {
     event.preventDefault();
     saveWorkspacePreferences(settings);
+    applyTheme(settings.theme);
     setStatus('System preferences saved.');
     setError('');
   };
@@ -38,7 +40,7 @@ export const SettingsPage = () => {
   const exportMutation = useMutation({
     mutationFn: exportSnippets,
     onSuccess: (data) => {
-      setBackupPayload(JSON.stringify(data, null, 2));
+      downloadJson(`codesnippets-${data.exportedAt.slice(0, 10)}.json`, data);
       setStatus(`Exported ${data.snippets.length} snippets.`);
       setError('');
     },
@@ -54,6 +56,7 @@ export const SettingsPage = () => {
       setStatus(`Imported ${data.imported} snippets.`);
       setError('');
       await queryClient.invalidateQueries({ queryKey: ['snippets'] });
+      await queryClient.invalidateQueries({ queryKey: ['snippet'] });
       await queryClient.invalidateQueries({ queryKey: ['categories'] });
       await queryClient.invalidateQueries({ queryKey: ['tags'] });
     },
@@ -128,7 +131,6 @@ export const SettingsPage = () => {
                 <option value="dark">Immersive Charcoal</option>
                 <option value="light">Classic Slate</option>
               </select>
-              <small className="settings-field__help">The workspace currently renders in dark mode.</small>
             </label>
 
             <label className="settings-field">
@@ -151,11 +153,11 @@ export const SettingsPage = () => {
                 value={settings.autoSaveInterval}
                 onChange={(event) => setSettings((current) => ({ ...current, autoSaveInterval: Number(event.target.value) }))}
               >
-                <option value={0}>Manual save only</option>
-                <option value={1}>1 second</option>
-                <option value={2}>2 seconds</option>
-                <option value={5}>5 seconds</option>
-                <option value={10}>10 seconds</option>
+                {autoSaveIntervals.map((seconds) => (
+                  <option key={seconds} value={seconds}>
+                    {seconds === 0 ? 'Manual save only' : `${seconds} second${seconds === 1 ? '' : 's'}`}
+                  </option>
+                ))}
               </select>
               <small className="settings-field__help">Applies while editing snippets in the workspace.</small>
             </label>
@@ -263,6 +265,18 @@ export const SettingsPage = () => {
 
             <div className="settings-backup">
               <label className="settings-field">
+                <span className="settings-field__label">Backup file</span>
+                <input
+                  accept="application/json,.json"
+                  onChange={(event) => {
+                    const [file] = event.target.files ?? [];
+                    void file?.text().then(setBackupPayload, () => setError('The backup file could not be read.'));
+                  }}
+                  type="file"
+                />
+                <small className="settings-field__help">Snippets with the same ID are replaced. All others stay.</small>
+              </label>
+              <label className="settings-field">
                 <span className="settings-field__label">Paste backup JSON</span>
                 <textarea
                   rows={12}
@@ -272,9 +286,9 @@ export const SettingsPage = () => {
                 />
               </label>
 
-              {status ? <div className="settings-status settings-status--ok">{status}</div> : null}
+              {status ? <div className="settings-status settings-status--ok" role="status">{status}</div> : null}
               {error ? (
-                <div className="settings-status settings-status--error">
+                <div className="settings-status settings-status--error" role="alert">
                   <AlertTriangle size={13} />
                   <span>{error}</span>
                 </div>

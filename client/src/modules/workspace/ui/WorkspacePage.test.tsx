@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Snippet } from '@codesnippets/shared';
-import { getTemplateMenuPosition, WorkspacePage } from './WorkspacePage';
+import { ApiError } from '../../snippets/api/api-error';
+import { getTemplateMenuPosition } from './TemplateMenu';
+import { WorkspacePage } from './WorkspacePage';
 
 vi.mock('../../snippets/api/snippets-api', () => ({
   getSnippets: vi.fn(),
@@ -17,6 +19,12 @@ vi.mock('../../snippets/api/snippets-api', () => ({
   archiveSnippet: vi.fn(),
   duplicateSnippet: vi.fn(),
   deleteSnippet: vi.fn(),
+}));
+
+vi.mock('../presentation/workspace-code-editor', () => ({
+  default: ({ onChange, value }: { onChange: (value: string) => void; value: string }) => (
+    <textarea aria-label="Code" onChange={(event) => onChange(event.target.value)} value={value} />
+  ),
 }));
 
 const api = await import('../../snippets/api/snippets-api');
@@ -57,7 +65,10 @@ const renderWorkspace = () => {
   return render(
     <MemoryRouter>
       <QueryClientProvider client={queryClient}>
-        <WorkspacePage />
+        <Routes>
+          <Route element={<WorkspacePage />} path="/" />
+          <Route element={<WorkspacePage />} path="/snippets/:snippetId" />
+        </Routes>
       </QueryClientProvider>
     </MemoryRouter>,
   );
@@ -178,7 +189,7 @@ describe('WorkspacePage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'metadata.json' }));
 
     expect(document.querySelector('.workspace-editor__body')).toHaveClass('workspace-editor__body--metadata');
-    expect(document.querySelector('.metadata-editor')).toHaveClass('metadata-editor--compact');
+    await waitFor(() => expect(document.querySelector('.metadata-editor')).toHaveClass('metadata-editor--compact'));
     await waitFor(() => expect(screen.getByLabelText('Source / Inspiration URL')).toHaveValue('https://example.com/inspiration'));
 
     fireEvent.change(screen.getByLabelText('Source / Inspiration URL'), {
@@ -190,5 +201,57 @@ describe('WorkspacePage', () => {
     expect(vi.mocked(api.updateSnippet).mock.calls.at(-1)?.[1]).toMatchObject({
       sourceUrl: 'https://example.com/source',
     });
+  });
+
+  const editTitle = async (title: string) => {
+    renderWorkspace();
+    await waitFor(() => expect(screen.getByText('Reference Card')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'metadata.json' }));
+    fireEvent.change(await screen.findByLabelText('Snippet Title'), { target: { value: title } });
+  };
+
+  it('keeps unsaved edits when another snippet is opened and restores them', async () => {
+    vi.mocked(api.getSnippets).mockResolvedValue({ data: [snippet, secondSnippet], total: 2, page: 1, pageSize: 25 });
+    vi.mocked(api.getSnippet).mockImplementation(async (id: string) => (id === secondSnippet.id ? secondSnippet : snippet));
+    await editTitle('Edited title');
+
+    fireEvent.click(screen.getByText('Second Card'));
+    await waitFor(() => expect(screen.getByLabelText('Snippet Title')).toHaveValue('Second Card'));
+    fireEvent.click(screen.getByText('Reference Card'));
+
+    await waitFor(() => expect(screen.getByLabelText('Snippet Title')).toHaveValue('Edited title'));
+    expect(screen.getByText('UNSAVED')).toBeInTheDocument();
+  });
+
+  it('offers a choice instead of overwriting when the snippet changed elsewhere', async () => {
+    const latest = { ...snippet, title: 'Changed by agent', updatedAt: '2026-07-09T12:00:00.000Z', etag: '"new"' };
+    await editTitle('My title');
+    vi.mocked(api.updateSnippet).mockRejectedValueOnce(new ApiError('Snippet changed', 412)).mockResolvedValueOnce({ ...latest, title: 'My title' });
+    vi.mocked(api.getSnippet).mockResolvedValue(latest);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Overwrite with mine' }));
+    await waitFor(() => expect(api.updateSnippet).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.updateSnippet).mock.calls[1]?.[2]).toBe('"new"');
+    await waitFor(() => expect(screen.getByText('SAVED')).toBeInTheDocument());
+  });
+
+  it('shows save errors and keeps the edits', async () => {
+    await editTitle('My title');
+    vi.mocked(api.updateSnippet).mockRejectedValueOnce(new ApiError('Database is locked', 500));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Not saved: Database is locked')).toBeInTheDocument();
+    expect(screen.getByLabelText('Snippet Title')).toHaveValue('My title');
+  });
+
+  it('does not rebuild the preview while typing when auto-run is off', async () => {
+    renderWorkspace();
+    await waitFor(() => expect(api.buildPreview).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByLabelText('Auto-run'));
+    fireEvent.change(await screen.findByLabelText('Code'), { target: { value: '<p>typed</p>' } });
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    expect(api.buildPreview).toHaveBeenCalledTimes(1);
   });
 });

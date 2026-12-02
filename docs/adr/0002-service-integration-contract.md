@@ -2,7 +2,11 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0008](0008-editing-without-lost-updates.md) (client use of ETags) and [ADR 0009](0009-api-contract-and-documentation.md) (OpenAPI).
+
+## Date
+
+2026-07-12
 
 ## Context
 
@@ -20,10 +24,23 @@ Personal OS consumes CodeSnippets as an independent authoritative service. Brows
 - `PATCH` accepts `If-Match`; stale mutations return `412 PRECONDITION_FAILED` and do not overwrite the current snippet.
 - Preview documents remain generated only by CodeSnippets. The console bridge includes log, info, warn, error, uncaught errors, and unhandled promise rejections.
 
+## Alternatives Considered
+
+- Share the SQLite file with Personal OS: rejected, because two applications would write without common validation.
+- Give the browser a token: rejected, because every script in the page could read it.
+- Last write wins: rejected, because an agent and a person edit the same snippets.
+
 ## Consequences
 
 - Local deployments without a token remain backward compatible.
 - Service-integrated deployments can keep the credential in a server-side BFF.
 - Clients that need overwrite protection must retain and send the ETag.
 - Capabilities can evolve without clients assuming unsupported operations.
+- The browser client and Personal OS can edit the same snippet without silent overwrites.
 - The standalone browser client is intended for tokenless loopback mode until CodeSnippets gains user-bound authentication or its own BFF.
+
+## References
+
+- [server/src/api/routes/snippets.ts](../../server/src/api/routes/snippets.ts)
+- [server/src/api/middleware/authentication.ts](../../server/src/api/middleware/authentication.ts)
+- [server/src/api/etag.ts](../../server/src/api/etag.ts)

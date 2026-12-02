@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { appRoutes } from './router';
@@ -43,6 +43,7 @@ const renderRoute = (path: string) => {
 
 describe('app routing integration', () => {
   afterEach(() => {
+    cleanup();
     vi.clearAllMocks();
   });
 
@@ -70,6 +71,18 @@ describe('app routing integration', () => {
     renderRoute('/settings');
 
     expect(await screen.findByRole('heading', { name: 'Preferences & Backups' }, { timeout: 5000 })).toBeInTheDocument();
+  });
+
+  it('opens backups from the former import/export address', async () => {
+    renderRoute('/import-export');
+
+    expect(await screen.findByRole('region', { name: 'Backup tools' })).toBeInTheDocument();
+  });
+
+  it('shows a way back on unknown addresses', async () => {
+    renderRoute('/nowhere');
+
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
   });
 
   it('renders the agent guide route from the shared shell', async () => {

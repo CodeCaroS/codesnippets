@@ -25,8 +25,6 @@ export default [
     rules: {
       ...reactHooks.configs.recommended.rules,
       '@typescript-eslint/consistent-type-imports': 'error',
-      // New in react-hooks 7. Existing query-to-editor sync effects still need a redesign.
-      'react-hooks/set-state-in-effect': 'warn',
     },
   },
 ];

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Dialog } from '../../../shared/ui/Dialog';
 import type { CreateSnippetRequest } from '@codesnippets/shared';
 import { Plus } from 'lucide-react';
 import { starterSnippet } from '../domain/snippet-templates';
@@ -43,7 +44,7 @@ export const CreateSnippetDialog = ({
   };
 
   return (
-    <div className="reference-modal-backdrop">
+    <Dialog label="Create Snippet" onClose={onClose}>
       <form
         className="reference-modal"
         onSubmit={(event) => {
@@ -111,6 +112,6 @@ export const CreateSnippetDialog = ({
           {isPending ? 'Creating...' : 'Create Workspace Snippet'}
         </button>
       </form>
-    </div>
+    </Dialog>
   );
 };

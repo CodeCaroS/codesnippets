@@ -21,7 +21,7 @@ export const createHealthRouter = ({
       apiVersion: API_VERSION,
     };
 
-    response.json(body);
+    response.status(connected ? 200 : 503).json(body);
   });
 
   return router;

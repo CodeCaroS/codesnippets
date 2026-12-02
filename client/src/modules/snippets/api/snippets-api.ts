@@ -17,6 +17,10 @@ import {
   isPaginatedSnippetsResponse,
   isSnippetResponse,
 } from '@codesnippets/shared';
+import { ApiError } from './api-error';
+
+/** A snippet plus the version tag that guards its next update. */
+export type EditableSnippet = Snippet & { etag?: string };
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 const LIST_PAGE_SIZE = 100;
@@ -24,11 +28,11 @@ const LIST_PAGE_SIZE = 100;
 const isImportCountResponse = (value: unknown): value is { imported: number } =>
   typeof value === 'object' && value !== null && 'imported' in value && Number.isInteger(value.imported);
 
-const request = async <T>(
+const requestWithHeaders = async <T>(
   path: string,
   init?: RequestInit,
   validator?: (value: unknown) => value is T,
-): Promise<T> => {
+): Promise<{ data: T; headers: Headers }> => {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
     headers: {
@@ -39,11 +43,11 @@ const request = async <T>(
 
   if (!response.ok) {
     const errorPayload = await response.json().catch(() => null) as { error?: { message?: string } } | null;
-    throw new Error(errorPayload?.error?.message ?? `API request failed: ${response.status} ${response.statusText}`);
+    throw new ApiError(errorPayload?.error?.message ?? `API request failed: ${response.status} ${response.statusText}`, response.status);
   }
 
   if (response.status === 204) {
-    return undefined as T;
+    return { data: undefined as T, headers: response.headers };
   }
 
   let payload: unknown;
@@ -57,7 +61,15 @@ const request = async <T>(
     throw new Error(`API response for ${path} had an unexpected shape`);
   }
 
-  return payload as T;
+  return { data: payload as T, headers: response.headers };
+};
+
+const request = async <T>(path: string, init?: RequestInit, validator?: (value: unknown) => value is T): Promise<T> =>
+  (await requestWithHeaders(path, init, validator)).data;
+
+const requestSnippet = async (path: string, init?: RequestInit): Promise<EditableSnippet> => {
+  const { data, headers } = await requestWithHeaders<SnippetResponse>(path, init, isSnippetResponse);
+  return { ...data.data, etag: headers.get('etag') ?? undefined };
 };
 
 export type SnippetFilters = {
@@ -99,31 +111,28 @@ export const getSnippets = async (filters: SnippetFilters = {}): Promise<Paginat
   return { ...first, data };
 };
 
-export const getSnippet = async (id: string) =>
-  (await request<SnippetResponse>(`/snippets/${encodeURIComponent(id)}`, undefined, isSnippetResponse)).data;
+const snippetPath = (id: string): string => `/snippets/${encodeURIComponent(id)}`;
 
-export const createSnippet = async (data: CreateSnippetRequest) =>
-  (await request<SnippetResponse>('/snippets', {
-    method: 'POST',
-    body: JSON.stringify(data),
-  }, isSnippetResponse)).data;
+export const getSnippet = (id: string) => requestSnippet(snippetPath(id));
 
-export const updateSnippet = async (id: string, data: UpdateSnippetRequest) =>
-  (await request<SnippetResponse>(`/snippets/${encodeURIComponent(id)}`, {
+export const createSnippet = (data: CreateSnippetRequest) =>
+  requestSnippet('/snippets', { method: 'POST', body: JSON.stringify(data) });
+
+/** With an ETag the server rejects the update (412) if the snippet changed in the meantime. */
+export const updateSnippet = (id: string, data: UpdateSnippetRequest, etag?: string) =>
+  requestSnippet(snippetPath(id), {
     method: 'PATCH',
     body: JSON.stringify(data),
-  }, isSnippetResponse)).data;
+    headers: etag ? { 'If-Match': etag } : {},
+  });
 
-export const deleteSnippet = (id: string) => request<void>(`/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export const deleteSnippet = (id: string) => request<void>(snippetPath(id), { method: 'DELETE' });
 
-export const duplicateSnippet = async (id: string) =>
-  (await request<SnippetResponse>(`/snippets/${encodeURIComponent(id)}/duplicate`, { method: 'POST' }, isSnippetResponse)).data;
+export const duplicateSnippet = (id: string) => requestSnippet(`${snippetPath(id)}/duplicate`, { method: 'POST' });
 
-export const archiveSnippet = async (id: string) =>
-  (await request<SnippetResponse>(`/snippets/${encodeURIComponent(id)}/archive`, { method: 'POST' }, isSnippetResponse)).data;
+export const archiveSnippet = (id: string) => requestSnippet(`${snippetPath(id)}/archive`, { method: 'POST' });
 
-export const favoriteSnippet = async (id: string) =>
-  (await request<SnippetResponse>(`/snippets/${encodeURIComponent(id)}/favorite`, { method: 'POST' }, isSnippetResponse)).data;
+export const favoriteSnippet = (id: string) => requestSnippet(`${snippetPath(id)}/favorite`, { method: 'POST' });
 
 export const getHealth = () => request<HealthResponse>('/health', undefined, isHealthResponse);
 

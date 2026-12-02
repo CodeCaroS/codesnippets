@@ -1,23 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { getCategories, getSnippet, getSnippets, getTags } from '../../snippets/api/snippets-api';
 
-type ViewFilter = 'all' | 'favorites' | 'archived';
+export type ViewFilter = 'all' | 'favorites' | 'archived';
 
-export const useWorkspaceLibraryData = ({
-  selectedCategory,
-  selectedId,
-  selectedTag,
-  viewFilter,
-}: {
-  selectedCategory: string[];
-  selectedId: string;
-  selectedTag: string[];
-  viewFilter: ViewFilter;
-}) => {
+export const useWorkspaceLibraryData = ({ selectedId, viewFilter }: { selectedId: string; viewFilter: ViewFilter }) => {
   const snippetsQuery = useQuery({
-    queryKey: ['snippets', viewFilter, selectedCategory, selectedTag],
+    queryKey: ['snippets', viewFilter],
     queryFn: () => getSnippets({
-      archived: viewFilter === 'archived' ? true : false,
+      archived: viewFilter === 'archived',
       favorite: viewFilter === 'favorites' ? true : undefined,
       sort: 'updatedAt',
       direction: 'desc',
