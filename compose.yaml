@@ -1,0 +1,15 @@
+services:
+  codesnippets-server:
+    build: { context: ., target: server }
+    environment:
+      ALLOW_NON_LOOPBACK_HOST: "true"
+      # CODESNIPPETS_API_TOKEN protects the API from other containers,
+      # but the bundled browser client works only without a token.
+    ports: ["127.0.0.1:3001:3001"]
+    volumes: ["codesnippets-data:/data"]
+  codesnippets-client:
+    build: { context: ., target: client }
+    ports: ["127.0.0.1:5173:80"]
+    depends_on: [codesnippets-server]
+volumes:
+  codesnippets-data:
