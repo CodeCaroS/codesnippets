@@ -1,6 +1,10 @@
 # CodeSnippets
 
 [![Check](https://github.com/CodeCaroS/codesnippets/actions/workflows/check.yml/badge.svg)](https://github.com/CodeCaroS/codesnippets/actions/workflows/check.yml)
+[![Release](https://img.shields.io/github/v/release/CodeCaroS/codesnippets?sort=semver)](https://github.com/CodeCaroS/codesnippets/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Node.js >= 22.22](https://img.shields.io/badge/node-%3E%3D22.22-339933?logo=node.js&logoColor=white)
+![Mutation score >= 96%](https://img.shields.io/badge/mutation%20score-%E2%89%A596%25-brightgreen)
 
 A local playground and library for HTML, CSS and JavaScript snippets. Edit code, see it run in a sandbox, find it again, and let scripts or agents use the same library through a REST API. No account and no cloud service.
 
@@ -27,6 +31,12 @@ npm run dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173).
+
+Or with Docker, no Node.js needed:
+
+```bash
+docker compose up --build
+```
 
 | Shortcut | Action |
 | --- | --- |
@@ -63,27 +73,20 @@ Open [http://localhost:5173](http://localhost:5173).
 
 ## Docker
 
-The Dockerfile has the targets `server` and `client`. The client expects the API under the host name `codesnippets-server`.
+The Dockerfile has the targets `server` and `client`; [`compose.yaml`](compose.yaml) starts both. The client expects the API under the host name `codesnippets-server`.
 
-```yaml
-services:
-  codesnippets-server:
-    build: { context: ., target: server }
-    environment:
-      ALLOW_NON_LOOPBACK_HOST: "true"
-      # CODESNIPPETS_API_TOKEN protects the API from other containers,
-      # but the bundled browser client works only without a token.
-    ports: ["127.0.0.1:3001:3001"]
-    volumes: ["codesnippets-data:/data"]
-  codesnippets-client:
-    build: { context: ., target: client }
-    ports: ["127.0.0.1:5173:80"]
-    depends_on: [codesnippets-server]
-volumes:
-  codesnippets-data:
+```bash
+docker compose up --build   # http://localhost:5173
 ```
 
-Publish ports on loopback only. There is no TLS and there are no user accounts.
+Every release also publishes ready-made images:
+
+```text
+ghcr.io/codecaros/codesnippets-server:<version>
+ghcr.io/codecaros/codesnippets-client:<version>
+```
+
+Data lives in the `codesnippets-data` volume. `CODESNIPPETS_API_TOKEN` protects the API from other containers, but the bundled browser client works only without a token. Publish ports on loopback only. There is no TLS and there are no user accounts.
 
 ## API
 
@@ -153,10 +156,12 @@ Browser coverage is Chromium only. Install it once with `npx playwright install 
 
 ## Contributing
 
-1. Describe changed behavior in `docs/spec`; add an ADR if a decision changes.
-2. Make the scenario executable and see it fail without the change.
-3. Run `npm run verify`.
+Specify first, then prove it: see [CONTRIBUTING.md](CONTRIBUTING.md). Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+
+## Releases
+
+Push a tag like `v0.2.0`. The [release workflow](.github/workflows/release.yml) runs the checks, publishes both container images and creates a GitHub release with generated notes.
 
 ## License
 
-MIT
+[MIT](LICENSE)

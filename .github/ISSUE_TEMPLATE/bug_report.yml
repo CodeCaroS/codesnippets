@@ -1,0 +1,57 @@
+name: Bug report
+description: Something does not work as described in the README or the specification.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see, and what did you expect instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the workspace
+        2. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Workspace (editor, library, drafts)
+        - Preview and console
+        - Settings and backup
+        - REST API
+        - Docker
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: run
+    attributes:
+      label: How do you run it?
+      options:
+        - npm run dev
+        - Docker
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: "Node.js 26.1, Chrome 140, commit abc1234"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or API response
+      description: Paste the shortest relevant part. Remove tokens and private snippet content.
+      render: text
+  - type: markdown
+    attributes:
+      value: Security problems belong in a [private advisory](https://github.com/CodeCaroS/codesnippets/security/advisories/new), not here.
