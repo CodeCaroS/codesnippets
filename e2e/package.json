@@ -11,10 +11,10 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@cucumber/cucumber-expressions": "^20.2.0",
-    "@cucumber/gherkin": "^43.1.0",
+    "@cucumber/gherkin": "^43.1.1",
     "@cucumber/messages": "^35.0.0",
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "better-sqlite3": "^13.2.0",
     "express": "^5.3.0",
     "playwright-bdd": "^9.2.1",
