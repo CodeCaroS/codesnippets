@@ -28,12 +28,14 @@ export class World {
   etags = new Map<string, string>();
   variables = new Map<string, string>();
   requests: Array<{ method: string; path: string }> = [];
+  serviceRequests: string[] = [];
   dialogs: string[] = [];
   release: () => void = () => {};
   readonly folder = mkdtempSync(join(tmpdir(), 'codesnippets-spec-'));
   // Reused connections keep long mutation runs from exhausting local ports.
   private readonly agent = new Agent({ keepAlive: true });
   private server: Server | undefined;
+  private service: Server | undefined;
 
   constructor(private readonly backend: Backend) {
     this.database = backend.createDatabase(':memory:');
@@ -55,8 +57,21 @@ export class World {
     this.url = `http://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
   }
 
+  /** Another local web server, for proving that a preview cannot reach it. */
+  async startService(): Promise<string> {
+    const service = createServer((request, response) => {
+      this.serviceRequests.push(request.url ?? '');
+      response.end('service');
+    });
+    this.service = service;
+    await new Promise<void>((resolve) => service.listen(0, '127.0.0.1', resolve));
+    return `http://127.0.0.1:${(service.address() as AddressInfo).port}/`;
+  }
+
   async stop(): Promise<void> {
     this.agent.destroy();
+    this.service?.closeAllConnections();
+    this.service?.close();
     this.server?.closeAllConnections();
     await new Promise<void>((resolve) => (this.server ? this.server.close(() => resolve()) : resolve()));
     if (this.database.open) this.database.close();

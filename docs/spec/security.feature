@@ -203,6 +203,21 @@ Feature: Security boundaries
     Then the console shows "blocked" as "log"
     And the API received no request from the preview
 
+  Scenario Outline: Snippets cannot navigate to local services
+    Given a service on this machine
+    And a snippet "Leave" with:
+      | html       | <html>       |
+      | javascript | <javascript> |
+    When the snippet "Leave" is open
+    Then the console shows "started" as "log"
+    And the service received no request
+
+    Examples:
+      | html                                                  | javascript                                                  |
+      | <p>x</p>                                              | console.log("started"); location.href = "{service}"         |
+      | <meta http-equiv="refresh" content="0;url={service}"> | console.log("started")                                      |
+      | <a href="{service}">x</a>                             | console.log("started"); document.querySelector("a").click() |
+
   Scenario: Block calls to the own API
     Given the snippet "Alpha" is open
     When I choose "script.js"

@@ -188,6 +188,18 @@ Feature: Snippet API
     Then the response header "ETag" is not "{etag:Alpha}"
 
   @op-updateSnippet
+  Scenario: Reject an update after an import with unchanged dates
+    Given a snippet "Alpha"
+    And the next request has the header "If-Match" with "{etag:Alpha}"
+    When a backup with unchanged dates replaces "html" of "Alpha" with "<p>corrected</p>"
+    And I send "PATCH" "/snippets/{id:Alpha}" with:
+      """
+      {"html":"<p>stale</p>"}
+      """
+    Then the status is 412
+    And the stored snippet "Alpha" has "<p>corrected</p>" as "html"
+
+  @op-updateSnippet
   Scenario: Reject a stale update
     Given a snippet "Alpha"
     When I send "PATCH" "/snippets/{id:Alpha}" with:

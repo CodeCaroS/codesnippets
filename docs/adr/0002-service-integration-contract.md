@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extended by [ADR 0008](0008-editing-without-lost-updates.md) (client use of ETags) and [ADR 0009](0009-api-contract-and-documentation.md) (OpenAPI).
+Accepted. Extended by [ADR 0008](0008-editing-without-lost-updates.md) (client use of ETags) and [ADR 0009](0009-api-contract-and-documentation.md) (OpenAPI). The ETag rule is replaced by [ADR 0014](0014-version-tags-cover-content.md).
 
 ## Date
 

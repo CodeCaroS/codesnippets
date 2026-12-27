@@ -209,6 +209,14 @@ Feature: Editing snippets
     And I see "SAVED"
     And the stored snippet "Alpha" has "<p>theirs</p>" as "html"
 
+  Scenario: Detect an import with unchanged dates
+    When I replace the code with "mine"
+    And a backup with unchanged dates replaces "html" of "Alpha" with "<p>corrected</p>"
+    And I return to the window
+    Then I see the alert "This snippet changed elsewhere since you opened it."
+    And the code is "mine"
+    And the stored snippet "Alpha" has "<p>corrected</p>" as "html"
+
   Scenario: Favorite changes do not cause a conflict
     When I replace the code with "mine"
     And the snippet "Alpha" gets "true" as "favorite" elsewhere

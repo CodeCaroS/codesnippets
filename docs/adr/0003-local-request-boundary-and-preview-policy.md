@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Extended by [ADR 0015](0015-previews-cannot-navigate.md) (navigation of the preview frame).
 
 ## Date
 

@@ -83,6 +83,23 @@ describe('reconcileSession', () => {
     expect(result.draft).toMatchObject({ html: 'mine', favorite: expected });
   });
 
+  it('notices replaced content with an unchanged timestamp by its ETag', () => {
+    const session = { ...edited(), base: snippet({ etag: '"one"' }) };
+
+    expect(reconcileSession(session, snippet({ html: 'theirs', etag: '"two"' })).conflict?.html).toBe('theirs');
+    expect(reconcileSession(session, snippet({ html: 'theirs', etag: '"one"' }))).toBe(session);
+    expect(reconcileSession(session, snippet({ html: 'theirs', etag: '"two"', updatedAt: '2026-07-09T09:00:00.000Z' }))).toBe(session);
+  });
+
+  it('takes over a new ETag of the same content', () => {
+    const session = { ...edited(), base: snippet({ etag: '"old format"' }) };
+    const result = reconcileSession(session, snippet({ etag: '"new format"' }));
+
+    expect(result.conflict).toBeNull();
+    expect(result.base?.etag).toBe('"new format"');
+    expect(result.draft.html).toBe('mine');
+  });
+
   it.each(['2026-07-09T09:00:00.000Z', '2026-07-09T10:00:00.000Z'])('ignores a response from %s', (updatedAt) => {
     const session = edited();
     expect(reconcileSession(session, snippet({ html: 'old', updatedAt }))).toBe(session);

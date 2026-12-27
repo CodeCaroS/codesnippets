@@ -69,7 +69,7 @@ export const registerApiSteps = ({ Given, When, Then, expect }: Framework): void
   });
 
   Given('a snippet {string} with:', async ({ world }, title: string, table: Table) => {
-    const fields = Object.fromEntries(Object.entries(table.rowsHash()).map(([key, value]) => [key, parse(value)]));
+    const fields = Object.fromEntries(Object.entries(table.rowsHash()).map(([key, value]) => [key, parse(world.fill(value))]));
     const { favorite, archived, ...rest } = fields;
     const snippet = await world.create({ title, ...rest });
     if (favorite !== undefined || archived !== undefined) {
@@ -129,6 +129,12 @@ export const registerApiSteps = ({ Given, When, Then, expect }: Framework): void
     world.database.exec(`CREATE TRIGGER fail_import BEFORE INSERT ON snippets WHEN NEW.id = '${failing}' BEGIN SELECT RAISE(ABORT, 'disk failure'); END`);
     const snippets = ids.split(', ').map((id) => backupSnippet({ id, title: id }));
     await send(world, 'POST', '/import', JSON.stringify(backup(snippets)));
+  });
+
+  When('a backup with unchanged dates replaces {string} of {string} with {string}', async ({ world }, name: string, title: string, value: string) => {
+    const exported = (await world.call('GET', '/export')).body;
+    for (const snippet of exported.snippets) if (snippet.title === title) snippet[name] = value;
+    expect((await world.call('POST', '/import', JSON.stringify(exported))).status).toBe(201);
   });
 
   When('I import the exported library again', async ({ world }) => {
