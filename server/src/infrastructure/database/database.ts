@@ -15,6 +15,8 @@ export const createDatabase = (filename = process.env.DATABASE_PATH ?? defaultDa
   const db = new Database(filename);
   db.pragma('foreign_keys = ON');
   db.pragma('journal_mode = WAL');
+  // SQLite's own lower() and LIKE ignore case for ASCII only.
+  db.function('unicode_lower', { deterministic: true }, (value) => String(value).toLowerCase());
   runMigrations(db);
   return db;
 };

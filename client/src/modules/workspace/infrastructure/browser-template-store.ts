@@ -35,15 +35,34 @@ const toSnippetTemplate = (value: unknown): SnippetTemplate | null => {
   return typeof value.sourceUrl === 'string' ? { ...template, sourceUrl: value.sourceUrl } : template;
 };
 
-export const loadCustomTemplates = (): SnippetTemplate[] => {
+/** `fallback` is used when nothing can be read, for example because the browser denies storage. */
+export const loadCustomTemplates = (fallback: SnippetTemplate[] = []): SnippetTemplate[] => {
   return loadFromStorage(customTemplatesKey, (value: unknown) => Array.isArray(value)
       ? value.flatMap((value) => {
           const template = toSnippetTemplate(value);
           return template ? [template] : [];
         })
-      : [], []);
+      : [], fallback);
 };
 
-export const saveCustomTemplates = (templates: SnippetTemplate[]): void => {
+/** Another tab may have changed the list since `known` was read, so each change starts from the stored one. */
+const changeCustomTemplates = (known: SnippetTemplate[], change: (stored: SnippetTemplate[]) => SnippetTemplate[]): SnippetTemplate[] => {
+  const templates = change(loadCustomTemplates(known));
   saveToStorage(customTemplatesKey, templates);
+  return templates;
+};
+
+export const addCustomTemplate = (known: SnippetTemplate[], template: SnippetTemplate): SnippetTemplate[] =>
+  changeCustomTemplates(known, (stored) => [...stored, template]);
+
+export const removeCustomTemplate = (known: SnippetTemplate[], id: string): SnippetTemplate[] =>
+  changeCustomTemplates(known, (stored) => stored.filter((template) => template.id !== id));
+
+/** Calls back with the new list when another tab changes it. */
+export const watchCustomTemplates = (onChange: (templates: SnippetTemplate[]) => void): (() => void) => {
+  const handleStorage = ({ key }: StorageEvent) => {
+    if (key === customTemplatesKey) onChange(loadCustomTemplates());
+  };
+  window.addEventListener('storage', handleStorage);
+  return () => window.removeEventListener('storage', handleStorage);
 };

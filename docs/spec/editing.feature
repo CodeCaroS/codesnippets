@@ -101,6 +101,46 @@ Feature: Editing snippets
     When I choose "Save"
     Then the stored snippet "Alpha" has "second" as "html"
 
+  Scenario Outline: Automatic save does not change what is being typed
+    When I choose "metadata.json"
+    And I select "1s" in "Autosave"
+    And I enter "" into "<label>"
+    And I type "<first>" into "<label>"
+    And I wait 1800 ms
+    And I type "<second>" into "<label>"
+    Then the stored snippet "Alpha" has "<stored>" as "<field>"
+    And the field "<label>" contains "<first><second>"
+    And I see "SAVED"
+
+    Examples:
+      | label                  | field | first     | second  | stored           |
+      | Snippet Title          | title | My 1      | st name | My 1st name      |
+      | Tags (comma separated) | tags  | zebra, an | imation | animation,zebra  |
+
+  Scenario: A title that ends with a space for a moment
+    When I choose "metadata.json"
+    And I select "1s" in "Autosave"
+    And I enter "My " into "Snippet Title"
+    And I wait 1800 ms
+    And I type "name" into "Snippet Title"
+    Then the stored snippet "Alpha" has "My name" as "title"
+
+  Scenario: Saving does not reload the library
+    When I replace the code with "changed"
+    And I choose "Save"
+    Then I see "SAVED"
+    And the server received 2 "GET" requests to "/snippets"
+    And the server received 1 "GET" request to "/categories"
+    And the server received 1 "GET" request to "/tags"
+
+  Scenario: Saving new tags reloads the filters
+    When I choose "metadata.json"
+    And I enter "fresh" into "Tags (comma separated)"
+    And I choose "Save"
+    Then I see "SAVED"
+    And the server received 2 "GET" requests to "/tags"
+    And the server received 2 "GET" requests to "/categories"
+
   Scenario Outline: Automatic save
     When I select "<option>" in "Autosave"
     And I replace the code with "automatic"

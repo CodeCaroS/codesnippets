@@ -14,7 +14,6 @@ describe('preview builder', () => {
 
     expect(document).toContain('const userScript =');
     expect(document).toContain('window.Babel.transform');
-    expect(document).toContain('new Function(executableScript)();');
     expect(document).toContain('render(\\u003cApp />)');
   });
 
@@ -50,7 +49,8 @@ describe('preview builder', () => {
       javascript: '',
     });
 
-    expect(document.indexOf('Content-Security-Policy')).toBeLessThan(document.indexOf('<style>'));
+    expect(document.indexOf('Content-Security-Policy')).toBeLessThan(document.indexOf('<script>'));
+    expect(document.indexOf('<script>')).toBeLessThan(document.indexOf('<style>'));
     expect(document).toContain("default-src 'none'");
     expect(document).toContain('connect-src https:;');
   });

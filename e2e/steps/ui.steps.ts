@@ -145,6 +145,38 @@ When('I replace the code with {string}', async ({ page }, text: string) => {
   await page.keyboard.insertText(text);
 });
 
+When('I type {string} into the code', async ({ page }, text: string) => {
+  // Without a click: typing goes on where the cursor already is.
+  await expect(code(page)).toBeFocused();
+  await page.keyboard.type(text);
+});
+
+When('I choose {string} in the preview', async ({ page }, name: string) => preview(page).getByRole('button', { name }).click());
+
+const saveTemplate = async (page: Page, name: string) => {
+  await button(page, 'Templates').click();
+  await menuItem(page, 'Save Current as Template').click();
+  await input(page, 'Template Name').fill(name);
+  await button(page, 'Save Template').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+};
+
+const secondTab = (page: Page): Page => {
+  const tab = page.context().pages()[1];
+  if (!tab) throw new Error('No second tab is open');
+  return tab;
+};
+
+Given('the snippet is open in a second tab', async ({ page }) => {
+  const tab = await page.context().newPage();
+  await tab.goto(page.url());
+  await expect(code(tab)).toBeVisible();
+});
+
+When('I save the current code as the template {string}', async ({ page }, name: string) => saveTemplate(page, name));
+
+When('I save the current code as the template {string} in the second tab', async ({ page }, name: string) => saveTemplate(secondTab(page), name));
+
 When('I accept the next question', async ({ page, world }) => answerNext(page, world, true));
 
 When('I reject the next question', async ({ page, world }) => answerNext(page, world, false));
