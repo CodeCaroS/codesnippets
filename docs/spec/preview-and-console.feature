@@ -130,6 +130,7 @@ Feature: Preview and console
       | console.log(10n)                      | 10n                              | log   |
       | console.log(document.body)            | <body>                           | log   |
       | let a = ;                             | SyntaxError                      | error |
+      | var parent = 1; const Element = 2; console.log({ own: "names" }) | "own": "names" | log |
 
   Scenario Outline: Capture the console output of the HTML
     Given a snippet "Output" with:

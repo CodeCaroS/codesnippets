@@ -38,6 +38,18 @@ describe('browser template store', () => {
     denied.mockRestore();
   });
 
+  it('keeps a template that did not fit into storage', () => {
+    const [one, two, three] = ['1', '2', '3'].map((id) => ({ ...template, id }));
+    store([one]);
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('full'); });
+
+    const known = addCustomTemplate([one], two);
+    expect(known).toEqual([one, two]);
+    expect(addCustomTemplate(known, three)).toEqual([one, two, three]);
+    expect(loadCustomTemplates()).toEqual([one, two, three]);
+    full.mockRestore();
+  });
+
   it('reports changes of other tabs until it is stopped', () => {
     const onChange = vi.fn();
     const stop = watchCustomTemplates(onChange);

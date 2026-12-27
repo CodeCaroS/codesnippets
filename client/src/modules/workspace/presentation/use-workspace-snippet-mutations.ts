@@ -11,7 +11,7 @@ import {
   updateSnippet,
   type EditableSnippet,
 } from '../../snippets/api/snippets-api';
-import { placeInList, type ViewFilter } from '../domain/library-list';
+import { placeInList, viewFilters } from '../domain/library-list';
 import type { EditorState } from '../domain/workspace-editor';
 
 type SaveRequest = { base: EditableSnippet | null; draft: EditorState };
@@ -48,9 +48,10 @@ export const useWorkspaceSnippetMutations = ({
     // A list that is on its way was read before this change and would undo it.
     if (queryClient.isFetching({ queryKey: ['snippets'] }) > 0) return invalidateLibrary();
 
-    for (const [queryKey, list] of queryClient.getQueriesData<PaginatedResponse<Snippet>>({ queryKey: ['snippets'] })) {
-      if (list) queryClient.setQueryData(queryKey, placeInList(list, snippet, queryKey[1] as ViewFilter));
+    for (const view of viewFilters) {
+      queryClient.setQueryData<PaginatedResponse<Snippet>>(['snippets', view], (list) => list && placeInList(list, snippet, view));
     }
+    void queryClient.invalidateQueries({ queryKey: ['snippets', 'settings-status'] });
     if (previous && previous.category === snippet.category && previous.tags.join() === snippet.tags.join()) return;
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['categories'] }),

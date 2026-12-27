@@ -1,6 +1,7 @@
 import type { PaginatedResponse, Snippet } from '@codesnippets/shared';
 
-export type ViewFilter = 'all' | 'favorites' | 'archived';
+export const viewFilters = ['all', 'favorites', 'archived'] as const;
+export type ViewFilter = (typeof viewFilters)[number];
 
 const isInView = (snippet: Snippet, view: ViewFilter): boolean =>
   snippet.archived === (view === 'archived') && (view !== 'favorites' || snippet.favorite);

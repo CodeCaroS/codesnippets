@@ -45,10 +45,13 @@ export const loadCustomTemplates = (fallback: SnippetTemplate[] = []): SnippetTe
       : [], fallback);
 };
 
+// After a failed save, only the known list has everything.
+let isStored = true;
+
 /** Another tab may have changed the list since `known` was read, so each change starts from the stored one. */
 const changeCustomTemplates = (known: SnippetTemplate[], change: (stored: SnippetTemplate[]) => SnippetTemplate[]): SnippetTemplate[] => {
-  const templates = change(loadCustomTemplates(known));
-  saveToStorage(customTemplatesKey, templates);
+  const templates = change(isStored ? loadCustomTemplates(known) : known);
+  isStored = saveToStorage(customTemplatesKey, templates);
   return templates;
 };
 

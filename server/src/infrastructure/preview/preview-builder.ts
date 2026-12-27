@@ -28,6 +28,9 @@ const contentSecurityPolicy = [
  */
 const bridge = (executionId: string, javascript: string): string => `
       (() => {
+        // The JavaScript tab shares the global scope, so a snippet can redeclare these names.
+        const { parent, Element, Error, Map, Set } = window;
+
         const describeError = (error) => {
           const name = String(error);
           const stack = typeof error.stack === 'string' ? error.stack : '';
@@ -59,7 +62,7 @@ const bridge = (executionId: string, javascript: string): string => `
           // makes its origin opaque. window.parent.location.origin is inaccessible
           // from inside the sandboxed context, so '*' is required here. The parent
           // validates the source window, the execution ID and the 'codesnippets-preview' source tag.
-          window.parent.postMessage(
+          parent.postMessage(
             {
               source: 'codesnippets-preview',
               type: 'console',
