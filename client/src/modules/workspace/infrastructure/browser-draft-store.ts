@@ -17,6 +17,6 @@ const parseDraft = (value: unknown): StoredDraft | null => {
 
 export const loadDraft = (id: string): StoredDraft | null => loadFromStorage(draftKey(id), parseDraft, null);
 
-export const saveDraft = (id: string, draft: StoredDraft): void => saveToStorage(draftKey(id), draft);
+export const saveDraft = (id: string, draft: StoredDraft): boolean => saveToStorage(draftKey(id), draft);
 
 export const removeDraft = (id: string): void => removeFromStorage(draftKey(id));

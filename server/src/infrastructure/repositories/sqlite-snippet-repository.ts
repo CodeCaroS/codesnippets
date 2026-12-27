@@ -172,9 +172,9 @@ export class SQLiteSnippetRepository implements SnippetRepository {
     }
 
     if (query.text?.trim()) {
-      const text = `%${query.text.trim().replace(/[\\%_]/g, '\\$&')}%`;
+      const text = query.text.trim().toLowerCase();
       const columns = ['s.title', 's.description', 's.source_url', 's.html', 's.css', 's.javascript'];
-      conditions.push(`(${columns.map((column) => `${column} LIKE ? ESCAPE '\\'`).join(' OR ')})`);
+      conditions.push(`(${columns.map((column) => `instr(unicode_lower(${column}), ?) > 0`).join(' OR ')})`);
       params.push(text, text, text, text, text, text);
     }
 

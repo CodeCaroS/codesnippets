@@ -20,11 +20,12 @@ import {
   resolveSession,
   type EditorSession,
 } from '../domain/editor-session';
+import type { ViewFilter } from '../domain/library-list';
 import { snippetTemplates } from '../domain/snippet-templates';
 import { emptyEditorState, type EditorState, type SnippetTemplate } from '../domain/workspace-editor';
 import { loadDraft, removeDraft, saveDraft } from '../infrastructure/browser-draft-store';
-import { loadCustomTemplates, saveCustomTemplates } from '../infrastructure/browser-template-store';
-import { useWorkspaceLibraryData, type ViewFilter } from '../presentation/use-workspace-library-data';
+import { addCustomTemplate, loadCustomTemplates, removeCustomTemplate, watchCustomTemplates } from '../infrastructure/browser-template-store';
+import { useWorkspaceLibraryData } from '../presentation/use-workspace-library-data';
 import { useWorkspaceSnippetMutations } from '../presentation/use-workspace-snippet-mutations';
 import { CreateSnippetDialog } from './CreateSnippetDialog';
 import { CreateTemplateDialog } from './CreateTemplateDialog';
@@ -69,17 +70,19 @@ export const WorkspacePage = () => {
   const [selectedTag, setSelectedTag] = useState<string[]>([]);
   const [activeTab, setActiveTab] = useState<EditorTab>('html');
   const [storedSession, setSession] = useState<EditorSession>(emptySession);
+  // The editor is rebuilt for another snippet, but not when the snippet being typed gets its id.
+  const [editor, setEditor] = useState({ sessionId: '', version: 0 });
   const [run, setRun] = useState<Run>({ version: 0, snippetId: '', ...pickCode(emptyEditorState) });
   const [consoleEntries, setConsoleEntries] = useState<ConsoleEntry[]>([]);
   const [notice, setNotice] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(Boolean((location.state as { create?: boolean } | null)?.create));
   const [isTemplateCreatorOpen, setIsTemplateCreatorOpen] = useState(false);
   const [initialTemplateId, setInitialTemplateId] = useState<string | undefined>();
-  const [customTemplates, setCustomTemplates] = useState<SnippetTemplate[]>(loadCustomTemplates);
+  const [customTemplates, setCustomTemplates] = useState<SnippetTemplate[]>(() => loadCustomTemplates());
   const [settings, setSettings] = useState<WorkspacePreferences>(loadWorkspacePreferences);
 
   useEffect(() => saveWorkspacePreferences(settings), [settings]);
-  useEffect(() => saveCustomTemplates(customTemplates), [customTemplates]);
+  useEffect(() => watchCustomTemplates(setCustomTemplates), []);
 
   const { snippetsQuery, categoriesQuery, tagsQuery, snippetQuery } = useWorkspaceLibraryData({ selectedId, viewFilter });
   const snippets = snippetsQuery.data?.data ?? emptySnippets;
@@ -89,7 +92,8 @@ export const WorkspacePage = () => {
   if (session !== storedSession) setSession(session);
 
   const sessionId = session.base?.id ?? '';
-  const isLoading = selectedId !== sessionId;
+  const isLoading = Boolean(selectedId) && selectedId !== sessionId;
+  if (editor.sessionId !== sessionId) setEditor({ sessionId, version: session.isCreated ? editor.version : editor.version + 1 });
   if (run.snippetId !== sessionId) {
     setRun({ version: sessionId ? run.version + 1 : 0, snippetId: sessionId, ...pickCode(session.draft) });
     setConsoleEntries([]);
@@ -104,8 +108,8 @@ export const WorkspacePage = () => {
 
   const firstId = snippets[0]?.id;
   useEffect(() => {
-    if (!selectedId && firstId && !isDirty) void navigate(`/snippets/${encodeURIComponent(firstId)}`, { replace: true });
-  }, [firstId, isDirty, navigate, selectedId]);
+    if (!selectedId && !sessionId && firstId && !isDirty) void navigate(`/snippets/${encodeURIComponent(firstId)}`, { replace: true });
+  }, [firstId, isDirty, navigate, selectedId, sessionId]);
 
   useEffect(() => {
     if (!base) return;
@@ -241,7 +245,7 @@ export const WorkspacePage = () => {
               customTemplateIds={customTemplateIds}
               onDelete={(template) => {
                 if (window.confirm(`Delete template "${template.name}"?`)) {
-                  setCustomTemplates((current) => current.filter(({ id }) => id !== template.id));
+                  setCustomTemplates(removeCustomTemplate(customTemplates, template.id));
                 }
               }}
               onSaveCurrent={() => setIsTemplateCreatorOpen(true)}
@@ -428,7 +432,7 @@ export const WorkspacePage = () => {
               <Suspense fallback={<div className="workspace-editor__loading">Loading editor...</div>}>
                 <WorkspaceCodeEditor
                   fontSize={clampEditorFontSize(settings.editorFontSize)}
-                  key={`${sessionId}:${activeTab}`}
+                  key={`${editor.version}:${activeTab}`}
                   language={activeTab}
                   onChange={(value) => updateDraft((current) => ({ ...current, [activeTab]: value }))}
                   theme={settings.theme}
@@ -515,7 +519,7 @@ export const WorkspacePage = () => {
           editorState={draft}
           onClose={() => setIsTemplateCreatorOpen(false)}
           onSave={(template) => {
-            setCustomTemplates((current) => [...current, template]);
+            setCustomTemplates(addCustomTemplate(customTemplates, template));
             setIsTemplateCreatorOpen(false);
           }}
         />

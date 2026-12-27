@@ -25,6 +25,24 @@ Feature: Search, collections, backup and preview API
       | Target    | javascript  | const needle = 1;      |
 
   @op-searchSnippets
+  Scenario Outline: Search ignores case in every alphabet
+    Given a snippet "Übung" with:
+      | description | ΣΟΦΙΑ und Ärger |
+    And a snippet "Other"
+    When I send "POST" "/search" with:
+      """
+      {"text":"<text>"}
+      """
+    Then the response lists "Übung"
+
+    Examples:
+      | text  |
+      | übung |
+      | ÜBUNG |
+      | ärger |
+      | σοφια |
+
+  @op-searchSnippets
   Scenario: Search with pages
     Given a snippet "Alpha"
     And a snippet "Beta"

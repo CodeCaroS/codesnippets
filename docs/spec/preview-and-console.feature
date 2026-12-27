@@ -123,6 +123,50 @@ Feature: Preview and console
       | setTimeout(() => missing(), 0)        | missing is not defined           | error |
       | console.log({ a: 1 })                 | "a": 1                           | log   |
       | console.log(undefined)                | undefined                        | log   |
+      | try { missing() } catch (e) { console.error(e) } | ReferenceError: missing is not defined | error |
+      | console.log({ cause: new Error("inner") }) | Error: inner                | log   |
+      | console.log(new Map([["a", 1]]))      | Map(1)                           | log   |
+      | console.log(new Set(["b"]))           | Set(1)                           | log   |
+      | console.log(10n)                      | 10n                              | log   |
+      | console.log(document.body)            | <body>                           | log   |
+      | let a = ;                             | SyntaxError                      | error |
+      | var parent = 1; const Element = 2; console.log({ own: "names" }) | "own": "names" | log |
+
+  Scenario Outline: Capture the console output of the HTML
+    Given a snippet "Output" with:
+      | html       | <html>              |
+      | javascript | console.log("runs") |
+    When the snippet "Output" is open
+    Then the console shows '<text>' as "<level>"
+    And the console shows "runs" as "log"
+
+    Examples:
+      | html                                       | text                | level |
+      | <script>console.log("from html")</script>  | from html           | log   |
+      | <script>boom()</script>                    | boom is not defined | error |
+
+  Scenario Outline: HTML that is not closed
+    Given a snippet "Open end" with:
+      | html       | <html>                                                                                                |
+      | javascript | document.addEventListener("DOMContentLoaded", () => console.log("loaded")); console.log("runs once") |
+    When the snippet "Open end" is open
+    Then the console shows "loaded" as "log"
+    And the console has 2 entries
+
+    Examples:
+      | html                |
+      | <p>hi</p>           |
+      | <p>hi</p><!-- todo  |
+      | <textarea>text      |
+      | <div><b>bold        |
+
+  Scenario: Functions in event attributes
+    Given a snippet "Toggle" with:
+      | html       | <button onclick="toggle()">Go</button>        |
+      | javascript | function toggle() { console.log("toggled"); } |
+    When the snippet "Toggle" is open
+    And I choose "Go" in the preview
+    Then the console shows "toggled" as "log"
 
   Scenario: Filter the console
     Given a snippet "Output" with:

@@ -129,8 +129,31 @@ describe('applySaved', () => {
     expect(applySaved(session, snippet({ id: 'b' }), session.draft)).toBe(session);
   });
 
-  it('opens a snippet that was saved for the first time', () => {
-    expect(applySaved(emptySession, snippet(), emptySession.draft)).toEqual(openSession(snippet()));
+  it('shows what the server stored if it is something else', () => {
+    const session = edited();
+    expect(applySaved(session, snippet({ html: 'cleaned', updatedAt: later }), session.draft).draft.html).toBe('cleaned');
+  });
+
+  it.each([
+    ['title', 'Title ', 'Title'],
+    ['sourceUrl', ' https://example.com ', 'https://example.com'],
+    ['tags', ['zebra', ' An', 'an', ''], ['an', 'zebra']],
+  ])('keeps the %s as typed when the server only tidies it', (field, typed, stored) => {
+    const session = edited();
+    const draft = { ...session.draft, [field]: typed };
+    const result = applySaved({ ...session, draft }, snippet({ html: 'mine', [field]: stored, updatedAt: later }), draft);
+
+    expect(result.draft).toBe(draft);
+    expect(isSessionDirty(result)).toBe(false);
+  });
+
+  it('marks a snippet that was saved for the first time', () => {
+    const typed = { ...emptySession.draft, html: 'one two' };
+    const saved = snippet({ ...emptySession.draft, html: 'one' });
+
+    expect(applySaved({ ...emptySession, draft: typed }, saved, { ...typed, html: 'one' }))
+      .toEqual({ base: saved, draft: typed, conflict: null, isCreated: true });
+    expect(applySaved(edited(), snippet(), typed)).not.toHaveProperty('isCreated');
   });
 });
 
@@ -142,6 +165,17 @@ describe('resolveSession', () => {
 
   it('empties the editor when nothing is selected', () => {
     expect(resolveSession(edited(), '', undefined, noDraft)).toBe(emptySession);
+  });
+
+  it('keeps a snippet that was just created until the address names it', () => {
+    const session = { ...edited(), isCreated: true };
+    expect(resolveSession(session, '', undefined, noDraft)).toBe(session);
+
+    const opened = resolveSession(session, 'a', undefined, noDraft);
+    expect(opened).toEqual(edited());
+    expect(opened).not.toHaveProperty('isCreated');
+    expect(resolveSession(opened, 'a', snippet(), noDraft)).toBe(opened);
+    expect(resolveSession(session, 'b', undefined, noDraft)).toBe(session);
   });
 
   it('waits for the selected snippet', () => {

@@ -15,10 +15,12 @@ export const removeFromStorage = (key: string): void => {
   }
 };
 
-export const saveToStorage = <T>(key: string, value: T): void => {
+/** Returns false when the browser denies storage or it is full. The value then lives in memory only. */
+export const saveToStorage = <T>(key: string, value: T): boolean => {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    // Browser privacy settings can deny local storage. Keep value in memory.
+    return false;
   }
 };

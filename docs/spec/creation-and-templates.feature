@@ -38,6 +38,19 @@ Feature: Creating snippets and using templates
     Then the snippet "Untitled snippet" is shown
     And the stored snippet "Untitled snippet" has "first" as "html"
 
+  Scenario: Text typed while the first snippet is saved
+    When I open "/"
+    And the answer to the next "POST" request to "/snippets" is held back
+    And I replace the code with "first"
+    And I press "Control+s"
+    And I type " second" into the code
+    And the held answer arrives
+    And I type " third" into the code
+    Then the code is "first second third"
+    And I see "UNSAVED"
+    When I choose "Save"
+    Then the stored snippet "Untitled snippet" has "first second third" as "html"
+
   Scenario: Switch the template in the dialog
     When I open "/"
     And I choose "New Snippet"
@@ -81,6 +94,19 @@ Feature: Creating snippets and using templates
     And I choose "Create Workspace Snippet"
     Then the snippet "My template" is shown
     And the stored snippet "My template" has "<p>one</p>" as "html"
+
+  Scenario: Templates of two tabs
+    Given the snippet "Alpha" is open
+    And the snippet is open in a second tab
+    When I save the current code as the template "One"
+    And I save the current code as the template "Two" in the second tab
+    And I choose "Templates"
+    Then the menu entry "One" is available
+    And the menu entry "Two" is available
+    When I reload the page
+    And I choose "Templates"
+    Then the menu entry "One" is available
+    And the menu entry "Two" is available
 
   Scenario: Delete a custom template
     Given the snippet "Alpha" is open

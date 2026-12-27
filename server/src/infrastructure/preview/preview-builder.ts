@@ -22,25 +22,36 @@ const contentSecurityPolicy = [
   "form-action 'none'",
 ].join('; ');
 
-export class SandboxedPreviewDocumentBuilder implements PreviewDocumentBuilder {
-  build({ executionId, html, css, javascript }: PreviewDocumentInput): string {
-    return `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
-    <meta name="referrer" content="no-referrer" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <style>${styleContent(css)}</style>
-  </head>
-  <body>
-    ${html}
-    <script>
+/**
+ * The first script of the document. It captures console output before any user code runs, and holds the JavaScript
+ * tab until the page is parsed. The code becomes a classic script, so its functions work in onclick.
+ */
+const bridge = (executionId: string, javascript: string): string => `
       (() => {
+        // The JavaScript tab shares the global scope, so a snippet can redeclare these names.
+        const { parent, Element, Error, Map, Set } = window;
+
+        const describeError = (error) => {
+          const name = String(error);
+          const stack = typeof error.stack === 'string' ? error.stack : '';
+          return stack.startsWith(name) ? stack : [name, stack].filter(Boolean).join('\\n');
+        };
+
+        // JSON knows none of these and would print {} or nothing.
+        const toJsonValue = (_key, value) => {
+          if (value instanceof Error) return describeError(value);
+          if (value instanceof Map) return { ['Map(' + value.size + ')']: [...value] };
+          if (value instanceof Set) return { ['Set(' + value.size + ')']: [...value] };
+          if (value instanceof Element) return value.outerHTML.slice(0, 1000);
+          if (typeof value === 'bigint') return value + 'n';
+          return value;
+        };
+
         const serialize = (value) => {
           if (typeof value === 'string') return value;
           try {
-            return JSON.stringify(value, null, 2) ?? String(value);
+            if (typeof value === 'bigint' || value instanceof Error || value instanceof Element) return toJsonValue('', value);
+            return JSON.stringify(value, toJsonValue, 2) ?? String(value);
           } catch {
             return String(value);
           }
@@ -51,7 +62,7 @@ export class SandboxedPreviewDocumentBuilder implements PreviewDocumentBuilder {
           // makes its origin opaque. window.parent.location.origin is inaccessible
           // from inside the sandboxed context, so '*' is required here. The parent
           // validates the source window, the execution ID and the 'codesnippets-preview' source tag.
-          window.parent.postMessage(
+          parent.postMessage(
             {
               source: 'codesnippets-preview',
               type: 'console',
@@ -76,27 +87,53 @@ export class SandboxedPreviewDocumentBuilder implements PreviewDocumentBuilder {
         });
 
         window.addEventListener('unhandledrejection', (event) => {
-          const reason = event.reason instanceof Error ? event.reason.message : event.reason;
-          postConsoleMessage('error', ['Unhandled promise rejection', reason]);
+          postConsoleMessage('error', ['Unhandled promise rejection', event.reason]);
         });
 
-    const userScript = ${scriptLiteral(javascript)};
+        const userScript = ${scriptLiteral(javascript)};
 
-    const toExecutableScript = (source) => {
-      if (window.Babel?.transform) {
-        return window.Babel.transform(source, { presets: ['react'] }).code;
-      }
-      return source;
-    };
+        const toExecutableScript = (source) => {
+          if (window.Babel?.transform) {
+            return window.Babel.transform(source, { presets: ['react'] }).code;
+          }
+          return source;
+        };
 
-    try {
-      const executableScript = toExecutableScript(userScript);
-      new Function(executableScript)();
-    } catch (error) {
-      console.error(error instanceof Error ? error.message : String(error));
-    }
+        const runUserScript = () => {
+          delete window.codesnippetsRun;
+          document.removeEventListener('readystatechange', runUserScript);
+          try {
+            const script = document.createElement('script');
+            script.textContent = toExecutableScript(userScript);
+            (document.body ?? document.documentElement).append(script);
+            script.remove();
+          } catch (error) {
+            console.error(error);
+          }
+        };
+
+        // The script after the HTML calls it. An unclosed comment or element in the HTML swallows that script;
+        // then it runs as soon as the page is parsed, still before DOMContentLoaded.
+        window.codesnippetsRun = runUserScript;
+        document.addEventListener('readystatechange', runUserScript);
       })();
-    </script>
+    `;
+
+export class SandboxedPreviewDocumentBuilder implements PreviewDocumentBuilder {
+  build({ executionId, html, css, javascript }: PreviewDocumentInput): string {
+    return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="${contentSecurityPolicy}" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>${bridge(executionId, javascript)}</script>
+    <style>${styleContent(css)}</style>
+  </head>
+  <body>
+    ${html}
+    <script>codesnippetsRun()</script>
   </body>
 </html>`;
   }

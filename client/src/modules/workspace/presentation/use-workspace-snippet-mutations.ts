@@ -11,6 +11,7 @@ import {
   updateSnippet,
   type EditableSnippet,
 } from '../../snippets/api/snippets-api';
+import { placeInList, viewFilters } from '../domain/library-list';
 import type { EditorState } from '../domain/workspace-editor';
 
 type SaveRequest = { base: EditableSnippet | null; draft: EditorState };
@@ -40,9 +41,22 @@ export const useWorkspaceSnippetMutations = ({
     queryClient.invalidateQueries({ queryKey: ['categories'] }),
     queryClient.invalidateQueries({ queryKey: ['tags'] }),
   ]);
-  const remember = (snippet: EditableSnippet) => {
+  /** Puts a saved snippet into the loaded lists. Reloading them would cost a request per 100 snippets on every save. */
+  const remember = async (snippet: EditableSnippet) => {
+    const previous = queryClient.getQueryData<EditableSnippet>(['snippet', snippet.id]);
     queryClient.setQueryData(['snippet', snippet.id], snippet);
-    return invalidateLibrary();
+    // A list that is on its way was read before this change and would undo it.
+    if (queryClient.isFetching({ queryKey: ['snippets'] }) > 0) return invalidateLibrary();
+
+    for (const view of viewFilters) {
+      queryClient.setQueryData<PaginatedResponse<Snippet>>(['snippets', view], (list) => list && placeInList(list, snippet, view));
+    }
+    void queryClient.invalidateQueries({ queryKey: ['snippets', 'settings-status'] });
+    if (previous && previous.category === snippet.category && previous.tags.join() === snippet.tags.join()) return;
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['categories'] }),
+      queryClient.invalidateQueries({ queryKey: ['tags'] }),
+    ]);
   };
   const reportError = (error: Error) => onError(error.message);
 
