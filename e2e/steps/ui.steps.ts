@@ -426,6 +426,15 @@ Then('every control outside the editor is reachable with Tab and visibly focused
   expect(missing).toEqual([]);
 });
 
+Given('a service on this machine', async ({ world }) => {
+  world.variables.set('service', await world.startService());
+});
+
+Then('the service received no request', async ({ page, world }) => {
+  await page.waitForTimeout(1_000);
+  expect(world.serviceRequests).toEqual([]);
+});
+
 Then('the API received no request from the preview', async ({ world }) => {
   expect(world.requests.filter(({ path }) => path.includes('probe'))).toEqual([]);
 });

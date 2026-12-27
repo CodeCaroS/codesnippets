@@ -53,13 +53,17 @@ export type SnippetSearchQuery = {
 export type SnippetPageRequest = { limit: number; offset: number };
 export type SnippetPage = { snippets: Snippet[]; total: number };
 
+/** One order for write and read responses, so both carry the same ETag; the second comparison breaks ties. */
+export const sortSnippetTags = (tags: string[]): string[] =>
+  [...tags].sort((left, right) => left.localeCompare(right) || (left < right ? -1 : 1));
+
 export const normalizeSnippetTags = (tags: string[]): string[] => {
   const normalized = tags
     .map((tag) => tag.trim())
     .filter(Boolean)
     .map((tag) => tag.toLowerCase());
 
-  return Array.from(new Set(normalized)).sort((left, right) => left.localeCompare(right));
+  return sortSnippetTags(Array.from(new Set(normalized)));
 };
 
 export const applySnippetUpdate = (snippet: Snippet, command: UpdateSnippetCommand): Snippet => ({

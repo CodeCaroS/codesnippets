@@ -31,7 +31,9 @@ export const reconcileSession = (session: EditorSession, remote: EditableSnippet
   if (!base || base.id !== remote.id) return openSession(remote);
 
   const known = conflict ?? base;
-  if (remote.updatedAt <= known.updatedAt) return session;
+  // An import can change the content and keep the timestamp; then only the ETag differs.
+  if (remote.updatedAt < known.updatedAt) return session;
+  if (remote.updatedAt === known.updatedAt && remote.etag === known.etag) return session;
 
   const baseState = toEditorState(base);
   const remoteState = toEditorState(remote);

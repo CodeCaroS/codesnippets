@@ -178,6 +178,8 @@ export const PreviewFrame = ({
             {activeViewport !== 'desktop' ? <span className="preview-viewport-canvas__camera" /> : null}
             <iframe
               className="preview-frame__iframe"
+              // A new frame for the first document: Chrome sometimes drops a second srcdoc set right after an empty one.
+              key={result ? 'document' : 'empty'}
               ref={iframeRef}
               referrerPolicy="no-referrer"
               sandbox="allow-scripts"
