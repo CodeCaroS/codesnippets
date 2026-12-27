@@ -188,6 +188,25 @@ Feature: Snippet API
     Then the response header "ETag" is not "{etag:Alpha}"
 
   @op-updateSnippet
+  Scenario: Save twice in a row with tags outside the English alphabet
+    Given a snippet "Alpha" with:
+      | tags | ["zebra","übung"] |
+    When I send "GET" "/snippets/{id:Alpha}"
+    Then the response header "ETag" is "{etag:Alpha}"
+    Given the next request has the header "If-Match" with "{etag:Alpha}"
+    When I send "PATCH" "/snippets/{id:Alpha}" with:
+      """
+      {"tags":["übung","zebra","äpfel"]}
+      """
+    Then the status is 200
+    Given the next request has the header "If-Match" with "{etag:Alpha}"
+    When I send "PATCH" "/snippets/{id:Alpha}" with:
+      """
+      {"html":"<p>second</p>"}
+      """
+    Then the status is 200
+
+  @op-updateSnippet
   Scenario: Reject an update after an import with unchanged dates
     Given a snippet "Alpha"
     And the next request has the header "If-Match" with "{etag:Alpha}"

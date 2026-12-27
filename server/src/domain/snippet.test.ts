@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applySnippetUpdate, normalizeSnippetTags, Snippet } from './snippet.js';
+import { applySnippetUpdate, normalizeSnippetTags, Snippet, sortSnippetTags } from './snippet.js';
 
 const baseSnippet: Snippet = {
   id: 'snippet-1',
@@ -24,6 +24,15 @@ describe('snippet domain helpers', () => {
 
   it('sorts tags', () => {
     expect(normalizeSnippetTags(['c', 'a', 'b'])).toEqual(['a', 'b', 'c']);
+  });
+
+  it('sorts tags the same way from every starting order', () => {
+    // The two spellings of "é" compare as equal in localeCompare.
+    const tags = ['zebra', 'übung', '\u00e9', 'e\u0301', 'apfel'];
+    const sorted = sortSnippetTags(tags);
+    expect(sorted.indexOf('übung')).toBeLessThan(sorted.indexOf('zebra'));
+    expect(sortSnippetTags([...tags].reverse())).toEqual(sorted);
+    expect(tags[0]).toBe('zebra');
   });
 
   it('keeps everything that is not updated', () => {

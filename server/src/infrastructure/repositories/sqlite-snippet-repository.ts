@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { SnippetRepository, type SnippetUpdateResult } from '../../domain/snippet-repository.js';
-import { Snippet, SnippetId, SnippetPage, SnippetPageRequest, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags } from '../../domain/snippet.js';
+import { Snippet, SnippetId, SnippetPage, SnippetPageRequest, SnippetSearchQuery, UpdateSnippetCommand, applySnippetUpdate, normalizeSnippetTags, sortSnippetTags } from '../../domain/snippet.js';
 import type { SQLiteDatabase } from '../database/database.js';
 
 interface SnippetRow {
@@ -208,8 +208,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       .prepare(
         `SELECT st.snippet_id AS snippetId, t.name FROM tags t
          INNER JOIN snippet_tags st ON st.tag_id = t.id
-         WHERE st.snippet_id IN (SELECT value FROM json_each(?))
-         ORDER BY t.name ASC`,
+         WHERE st.snippet_id IN (SELECT value FROM json_each(?))`,
       )
       .all(JSON.stringify(rows.map((row) => row.id))) as Array<{ snippetId: string; name: string }>;
 
@@ -220,7 +219,7 @@ export class SQLiteSnippetRepository implements SnippetRepository {
       else tagsBySnippet.set(snippetId, [name]);
     }
 
-    return rows.map((row) => this.toSnippet(row, tagsBySnippet.get(row.id) ?? []));
+    return rows.map((row) => this.toSnippet(row, sortSnippetTags(tagsBySnippet.get(row.id) ?? [])));
   }
 
   private toSnippet(row: SnippetRow, tags: string[]): Snippet {
